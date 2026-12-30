@@ -2,11 +2,11 @@
 
 ## Purpose
 
-This handoff records the state delivered by DJ-F00-004 so the owner can review
-and approve the transition from foundation work to future implementation. The
-branch is intentionally limited to documentation and CI tool installation.
+This handoff records the transition from integrated F00 foundation work to
+DJ-F01-001. The current branch is limited to pure domain/application contracts,
+fake-adapter tests, and status documentation; it does not implement PipeWire.
 
-## Completed
+## Completed in F00
 
 - Reconciled the roadmap with the master plan:
   - F00 audit and foundation
@@ -26,6 +26,19 @@ branch is intentionally limited to documentation and CI tool installation.
 - Changed CI to install the exact versions already pinned in
   `requirements-dev.txt`.
 
+## DJ-F01-001 contract
+
+- `AudioOutput` carries an opaque runtime identity, display name, and metadata.
+- `RouteRequest` requires exactly two distinct outputs and supports `mono` and
+  `lr`; it does not define sample mixing or downmixing.
+- `AudioAdapter` discovers outputs and owns start, status, and stop operations
+  through an opaque route handle.
+- `AudioEngineService` resolves and validates targets before starting and wraps
+  adapter lifecycle failures without simulating success.
+
+The contract is pending review. Real PipeWire integration and hardware evidence
+are future work.
+
 ## F10 boundary
 
 F10 is future packaging work. It includes an executable named
@@ -38,11 +51,12 @@ F10 is implemented by this handoff.
 
 ## Validation performed for this change
 
-- Git base refreshed from `origin/dev` at `23e987d`.
-- `git diff --check` passed.
-- Local pytest and Ruff were attempted through `.venv`; pytest was unavailable
-  (`No module named pytest`) and `.venv/bin/ruff` was absent. No global package
-  installation or system change was made.
+- Git base refreshed from `origin/dev` at `4045556`.
+- F00 integrated baseline: 13 tests and Ruff passed in the refreshed `.venv`.
+- F01-001: `.venv/bin/python -m pytest -q` passed with 30 tests, and
+  `.venv/bin/ruff check .` passed.
+- `git diff --check` passed. No new dependency or system change is part of the
+  task.
 - The physical JBL devices were not available, so their compatibility remains
   pending.
 

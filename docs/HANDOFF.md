@@ -4,7 +4,8 @@
 
 This handoff records the transition from integrated F01-003 to DJ-F01-004. The
 current branch makes the verified mono route available through a local CLI
-session lifecycle. Tests use fakes only; no real route is created by this task.
+session lifecycle. Repository tests use fakes; Dot separately performed the
+authorized live CLI validation recorded below.
 
 ## Completed in F00
 
@@ -124,6 +125,23 @@ and other sensitive identifiers are intentionally omitted.
 - `lr`, GUI/API, volume, latency, and daemon/service work remain out of scope.
 
 F01-004 is pending review. A later F01-005 may implement L/R after owner review.
+
+### Authorized live CLI validation
+
+Dot validated the entry point across independent CLI processes on Debian 13
+with BlueZ 5.84. G435 and WH-CH520 were listed as A2DP and no previous session
+existed. `start --mode mono` exited 0, `status` reported ACTIVE, and a second
+start was rejected without changing the existing session. One non-musical,
+low-level 440 Hz synthetic tone ran for 5 seconds with exactly one source
+stream directed to the application virtual sink; the virtual sink and both
+destinations were RUNNING and `paplay` exited 0.
+
+`stop` exited 0, `status` reported STOPPED, the session record was absent, the
+application-owned virtual sink and module were absent, and the original default
+sink was unchanged. Directory mode 0700 and record mode 0600 were confirmed.
+This does not verify physical audibility or acoustic synchronization; JBL
+reference-device compatibility remains pending. Private sink names, MACs,
+indices, and paths are intentionally omitted.
 
 ## F10 boundary
 

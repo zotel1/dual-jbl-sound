@@ -183,3 +183,19 @@ missing module and virtual sink are observed as STOPPED; ambiguous or foreign
 ownership remains FAILED and is not unloaded. Pending intent is cleared only
 after an unequivocal STOPPED observation. The same-UID process boundary is
 not a security boundary beyond filesystem ownership and locking.
+
+### Authorized live CLI validation
+
+Dot validated the user-facing lifecycle on Debian 13 with BlueZ 5.84 using
+G435 and WH-CH520, both listed as A2DP, with no previous session. Independent
+CLI processes completed mono start (exit 0), ACTIVE status, duplicate-start
+rejection without session mutation, and one low-level non-musical 440 Hz tone
+for 5 seconds through exactly one source stream to the application virtual
+sink. The virtual sink and both destinations were RUNNING and `paplay` exited
+0. Stop exited 0, status became STOPPED, the session record and application
+module/sink were absent, and the original default sink remained unchanged.
+The 0700 directory and 0600 record permissions were confirmed.
+
+This proves the CLI software lifecycle on the tested host, not physical
+audibility or acoustic synchronization. JBL reference-device compatibility
+remains pending; private identifiers are omitted.

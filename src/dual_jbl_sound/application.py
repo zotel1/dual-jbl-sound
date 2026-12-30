@@ -51,11 +51,22 @@ class AudioEngineService:
         mode: RouteMode,
         first_query: str,
         second_query: str,
+        sink_name: str | None = None,
     ) -> RouteHandle:
         """Resolve, validate, and delegate a route start without false success."""
         request = self.prepare_route(mode, first_query, second_query)
+        return self.start_prepared_route(request, sink_name)
+
+    def start_prepared_route(
+        self,
+        request: RouteRequest,
+        sink_name: str | None = None,
+    ) -> RouteHandle:
+        """Delegate one already-resolved request without resolving targets twice."""
         try:
-            return self._adapter.start_route(request)
+            if sink_name is None:
+                return self._adapter.start_route(request)
+            return self._adapter.start_route(request, sink_name)
         except Exception as error:
             raise RouteLifecycleError(f"Could not start route: {error}") from error
 

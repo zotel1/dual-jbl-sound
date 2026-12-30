@@ -1,0 +1,190 @@
+"""Application coordination for one private cross-process route session."""
+
+from __future__ import annotations
+
+import secrets
+from enum import StrEnum
+from typing import Protocol
+
+from dual_jbl_sound.application import AudioEngineService, RouteLifecycleError
+from dual_jbl_sound.domain import RouteHandle, RouteMode, RouteRequest, RouteStatus
+from dual_jbl_sound.ports import RouteRuntimeState
+from dual_jbl_sound.session_store import RouteSessionRecord, SessionStore
+
+
+class SessionRouteAdapter(Protocol):
+    """Describe the adapter capabilities needed by the session coordinator."""
+
+    def start_route(self, request: RouteRequest, sink_name: str | None = None) -> RouteHandle:
+        """Start one validated route with an optional reserved name."""
+
+    def stop_route(self, handle: RouteHandle) -> None:
+        """Stop one adapter-owned route."""
+
+    def export_route_state(self, handle: RouteHandle) -> RouteRuntimeState:
+        """Export exact in-memory ownership state."""
+
+    def inspect_route_state(self, state: RouteRuntimeState) -> RouteStatus:
+        """Observe stored ownership without mutating resources."""
+
+    def restore_route_state(self, state: RouteRuntimeState) -> RouteHandle:
+        """Restore exact ownership in a fresh adapter process."""
+
+
+class SessionStatus(StrEnum):
+    """Represent user-visible session states, including recoverable pending."""
+
+    STOPPED = "stopped"
+    ACTIVE = "active"
+    PENDING = "pending"
+    FAILED = "failed"
+
+
+class RouteSessionError(RuntimeError):
+    """Indicate a safe session lifecycle failure."""
+
+
+class RouteSessionManager:
+    """Coordinate one route, its private record, and adapter ownership."""
+
+    def __init__(self, adapter: SessionRouteAdapter, store: SessionStore) -> None:
+        """Store the injected adapter and private state backend."""
+        self._adapter = adapter
+        self._service = AudioEngineService(adapter)
+        self._store = store
+
+    def start(
+        self,
+        mode: RouteMode,
+        first_query: str,
+        second_query: str,
+    ) -> RouteHandle:
+        """Resolve, reserve, start, and persist one verified route atomically."""
+        if mode is not RouteMode.MONO:
+            raise RouteSessionError("lr routing is not implemented; no route was changed.")
+        with self._store.locked():
+            existing = self._store.load()
+            if existing is not None:
+                if self._inspect(existing) is not SessionStatus.STOPPED:
+                    raise RouteSessionError(
+                        "A route session already exists; inspect or stop it before starting."
+                    )
+                self._store.clear()
+
+            try:
+                request = self._service.prepare_route(mode, first_query, second_query)
+            except Exception as error:
+                raise RouteSessionError(
+                    self._safe_message(error, "Could not resolve route destinations.")
+                ) from error
+            sink_name = f"dual_jbl_sound_{secrets.token_hex(8)}"
+            pending = RouteSessionRecord(
+                phase="pending",
+                sink_name=sink_name,
+                handle=f"pending_{secrets.token_hex(8)}",
+                destinations=(request.destinations[0].identity, request.destinations[1].identity),
+            )
+            self._store.save(pending)
+            try:
+                handle = self._service.start_prepared_route(request, sink_name)
+                runtime = self._adapter.export_route_state(handle)
+                active = self._record_from_runtime(runtime)
+                try:
+                    self._store.save(active)
+                except Exception as error:
+                    self._stop_after_persist_failure(handle, pending, error)
+                return handle
+            except Exception as error:
+                raise RouteSessionError(
+                    self._safe_message(error, "Could not start route.")
+                ) from error
+
+    def status(self) -> SessionStatus:
+        """Observe the stored route from this process without inventing success."""
+        with self._store.locked():
+            record = self._store.load()
+            return SessionStatus.STOPPED if record is None else self._inspect(record)
+
+    def stop(self) -> SessionStatus:
+        """Restore and stop only the exact recorded route, then clear state."""
+        with self._store.locked():
+            record = self._store.load()
+            if record is None:
+                return SessionStatus.STOPPED
+            runtime = self._runtime_from_record(record)
+            try:
+                status = self._adapter.inspect_route_state(runtime)
+                if status is RouteStatus.STOPPED:
+                    self._store.clear()
+                    return SessionStatus.STOPPED
+                handle = self._adapter.restore_route_state(runtime)
+                self._adapter.stop_route(handle)
+            except Exception as error:
+                raise RouteSessionError(
+                    self._safe_message(error, "Could not stop route.")
+                ) from error
+            self._store.clear()
+            return SessionStatus.STOPPED
+
+    def _inspect(self, record: RouteSessionRecord) -> SessionStatus:
+        """Map adapter observation to a session state without changing the record."""
+        try:
+            status = self._adapter.inspect_route_state(self._runtime_from_record(record))
+        except Exception as error:
+            raise RouteSessionError(
+                self._safe_message(error, "Could not inspect route session safely.")
+            ) from error
+        if status is RouteStatus.ACTIVE:
+            return SessionStatus.PENDING if record.phase == "pending" else SessionStatus.ACTIVE
+        if status is RouteStatus.STOPPED:
+            return SessionStatus.STOPPED
+        return SessionStatus.FAILED
+
+    def _stop_after_persist_failure(
+        self,
+        handle: RouteHandle,
+        pending: RouteSessionRecord,
+        error: Exception,
+    ) -> None:
+        """Attempt cleanup after active-state persistence fails, preserving uncertainty."""
+        try:
+            self._adapter.stop_route(handle)
+        except Exception as cleanup_error:
+            raise RouteSessionError(
+                self._safe_message(
+                    cleanup_error,
+                    "Route started but state could not be saved or cleaned safely.",
+                )
+            ) from error
+        self._store.clear()
+        raise RouteSessionError(
+            "Route state could not be saved; route was cleaned safely."
+        ) from error
+
+    @staticmethod
+    def _record_from_runtime(runtime: RouteRuntimeState) -> RouteSessionRecord:
+        """Convert adapter-owned runtime state into the private record format."""
+        return RouteSessionRecord(
+            phase="active",
+            sink_name=runtime.sink_name,
+            handle=runtime.handle,
+            destinations=runtime.destinations,
+            module_id=runtime.module_id,
+        )
+
+    @staticmethod
+    def _runtime_from_record(record: RouteSessionRecord) -> RouteRuntimeState:
+        """Convert validated private state into adapter ownership state."""
+        return RouteRuntimeState(
+            handle=record.handle,
+            sink_name=record.sink_name,
+            destinations=record.destinations,
+            module_id=record.module_id,
+        )
+
+    @staticmethod
+    def _safe_message(error: Exception, fallback: str) -> str:
+        """Return a concise typed error without raw command output."""
+        if isinstance(error, RouteLifecycleError):
+            return str(error)
+        return fallback

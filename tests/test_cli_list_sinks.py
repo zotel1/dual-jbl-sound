@@ -1,24 +1,25 @@
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from dual_jbl_sound.cli import main
-
-MOCK_PACTL_OUTPUT = """\
-59\talsa_output.pci-0000_04_00.6.analog-stereo\tPipeWire\ts32le 2ch 48000Hz\tSUSPENDED
-77\talsa_output.pci-0000_04_00.1.hdmi-stereo\tPipeWire\ts32le 2ch 48000Hz\tRUNNING
-"""
+from dual_jbl_sound.domain import AudioOutput
 
 
-@patch("dual_jbl_sound.cli.subprocess.run")
-def test_list_sinks_prints_table(mock_run, capsys):
-    mock_process = Mock()
-    mock_process.stdout = MOCK_PACTL_OUTPUT
-    mock_process.returncode = 0
-    mock_run.return_value = mock_process
+@patch("dual_jbl_sound.cli.PipeWireAudioAdapter")
+def test_list_sinks_prints_safe_discovery_table(MockAdapter, capsys):
+    """Render readable discovery fields without exposing runtime identities."""
+    MockAdapter.return_value.discover_outputs.return_value = (
+        AudioOutput(
+            "private.identity",
+            "Living Room",
+            {"state": "RUNNING", "api.bluez5.profile": "a2dp-sink"},
+        ),
+    )
 
-    main(["list-sinks"])
+    assert main(["list-sinks"]) == 0
 
     captured = capsys.readouterr()
-    assert "ID" in captured.out
-    assert "STATE" in captured.out
-    assert "alsa_output.pci-0000_04_00.6.analog-stereo" in captured.out
+    assert "NAME" in captured.out
+    assert "Living Room" in captured.out
     assert "RUNNING" in captured.out
+    assert "a2dp-sink" in captured.out
+    assert "private.identity" not in captured.out

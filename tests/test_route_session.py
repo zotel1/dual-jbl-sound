@@ -11,7 +11,11 @@ import pytest
 from dual_jbl_sound.domain import RouteMode
 from dual_jbl_sound.pipewire_adapter import PipeWireAudioAdapter
 from dual_jbl_sound.route_session import RouteSessionError, RouteSessionManager, SessionStatus
-from dual_jbl_sound.session_store import RouteSessionRecord, SessionStore, SessionStoreError
+from dual_jbl_sound.session_store import (
+    RouteSessionRecord,
+    SessionStore,
+    SessionStoreError,
+)
 
 
 class SharedRunner:
@@ -34,6 +38,7 @@ class SharedRunner:
         self.modules: dict[int, str] = {}
         self.calls: list[list[str]] = []
         self.default = "one"
+        self.unload_returncode = 0
 
     def __call__(self, args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         """Execute supported read-only and owned lifecycle commands."""
@@ -58,6 +63,8 @@ class SharedRunner:
             self.sinks.append({"name": sink_name, "description": "Virtual", "properties": {}})
             return self._result(args, "41\n")
         if args[:2] == ["pactl", "unload-module"]:
+            if self.unload_returncode:
+                return subprocess.CompletedProcess(args, self.unload_returncode, "", "")
             arguments = self.modules.pop(int(args[2]), "")
             sink_name = next(
                 (
@@ -217,3 +224,39 @@ def test_corrupt_record_is_rejected_before_audio_commands(tmp_path):
         _manager(runner, tmp_path).status()
 
     assert runner.calls == []
+
+
+class ActiveSaveFailureStore(SessionStore):
+    """Fail only when active state is persisted after route creation."""
+
+    def save(self, record: RouteSessionRecord) -> None:
+        """Raise for active state while allowing pending intent state."""
+        if record.phase == "active":
+            raise SessionStoreError("simulated active save failure")
+        super().save(record)
+
+
+def test_active_persist_failure_cleans_route_and_record(tmp_path):
+    """Stop a newly created route when active persistence fails."""
+    runner = SharedRunner()
+    adapter = PipeWireAudioAdapter(runner=runner, sleeper=lambda _: None, poll_attempts=2)
+    manager = RouteSessionManager(adapter, ActiveSaveFailureStore(tmp_path))
+
+    with pytest.raises(RouteSessionError):
+        manager.start(RouteMode.MONO, "One", "Two")
+
+    assert not runner.modules
+    assert ActiveSaveFailureStore(tmp_path).load() is None
+
+
+def test_stop_failure_preserves_record_for_retry(tmp_path):
+    """Keep ownership state when the adapter cannot confirm unload."""
+    runner = SharedRunner()
+    _manager(runner, tmp_path).start(RouteMode.MONO, "One", "Two")
+    runner.unload_returncode = 1
+
+    with pytest.raises(RouteSessionError):
+        _manager(runner, tmp_path).stop()
+
+    assert SessionStore(tmp_path).load() is not None
+    assert runner.modules

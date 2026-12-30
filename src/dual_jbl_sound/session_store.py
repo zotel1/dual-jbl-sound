@@ -35,11 +35,14 @@ class RouteSessionRecord:
 
     def __post_init__(self) -> None:
         """Validate state fields before they can be written or restored."""
-        if self.schema_version != 1 or self.phase not in {"pending", "active"}:
+        object.__setattr__(self, "destinations", tuple(self.destinations))
+        if type(self.schema_version) is not int or self.schema_version != 1:
+            raise SessionStoreError("Route session schema or phase is invalid.")
+        if not isinstance(self.phase, str) or self.phase not in {"pending", "active"}:
             raise SessionStoreError("Route session schema or phase is invalid.")
         if not _safe_name(self.sink_name, "dual_jbl_sound_"):
             raise SessionStoreError("Route session sink name is invalid.")
-        if not self.handle or len(self.handle) > 256:
+        if not _safe_text(self.handle) or len(self.handle) > 256:
             raise SessionStoreError("Route session handle is invalid.")
         if len(self.destinations) != 2 or any(not _safe_text(item) for item in self.destinations):
             raise SessionStoreError("Route session destinations are invalid.")

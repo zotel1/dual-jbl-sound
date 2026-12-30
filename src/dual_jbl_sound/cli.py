@@ -67,9 +67,10 @@ def _validate_start_args(args: argparse.Namespace) -> tuple[str, str]:
 def _cmd_start(args: argparse.Namespace) -> None:
     """Start one verified mono route through the session manager."""
     first, second = _validate_start_args(args)
-    handle = _manager().start(RouteMode.MONO, first, second)
-    del handle
-    print("Route active: mono")
+    manager = _manager()
+    manager.start(RouteMode.MONO, first, second)
+    sink_name = manager.current_sink_name() or "application-owned temporary sink"
+    print(f"Route active: mono ({sink_name})")
 
 
 def _cmd_status() -> int:

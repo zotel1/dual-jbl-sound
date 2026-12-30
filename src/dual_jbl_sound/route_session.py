@@ -87,12 +87,12 @@ class RouteSessionManager:
             self._store.save(pending)
             try:
                 handle = self._service.start_prepared_route(request, sink_name)
-                runtime = self._adapter.export_route_state(handle)
-                active = self._record_from_runtime(runtime)
                 try:
+                    runtime = self._adapter.export_route_state(handle)
+                    active = self._record_from_runtime(runtime)
                     self._store.save(active)
                 except Exception as error:
-                    self._stop_after_persist_failure(handle, pending, error)
+                    self._stop_after_persist_failure(handle, error)
                 return handle
             except Exception as error:
                 raise RouteSessionError(
@@ -104,6 +104,12 @@ class RouteSessionManager:
         with self._store.locked():
             record = self._store.load()
             return SessionStatus.STOPPED if record is None else self._inspect(record)
+
+    def current_sink_name(self) -> str | None:
+        """Return the safe generated sink name from the current private record."""
+        with self._store.locked():
+            record = self._store.load()
+            return None if record is None else record.sink_name
 
     def stop(self) -> SessionStatus:
         """Restore and stop only the exact recorded route, then clear state."""
@@ -143,7 +149,6 @@ class RouteSessionManager:
     def _stop_after_persist_failure(
         self,
         handle: RouteHandle,
-        pending: RouteSessionRecord,
         error: Exception,
     ) -> None:
         """Attempt cleanup after active-state persistence fails, preserving uncertainty."""

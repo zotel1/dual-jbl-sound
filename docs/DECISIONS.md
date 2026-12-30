@@ -104,3 +104,11 @@ match the in-memory route; if a generated sink or conflicting module remains
 without proof of ownership, the adapter reports the safe generated sink name
 instead of unloading an ambiguous module. The user's default is checked again
 after materialization before a handle is returned.
+
+## D-016 — Record software routing evidence without overclaiming acoustics
+
+The authorized live validation demonstrated one synthetic source routed through
+the temporary mono virtual sink to Logitech G435 and Sony WH-CH520 A2DP sinks,
+with clean stop and unchanged default sink. This is evidence of software
+routing and lifecycle behavior on the tested host only. It is not evidence of
+audibility, acoustic synchronization, latency compensation, or JBL compatibility.

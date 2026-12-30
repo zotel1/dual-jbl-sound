@@ -87,15 +87,26 @@ compatibility, audibility, or synchronization.
 - Dot's authorized live check found the Debian/PipeWire row has the numeric
   module ID, module name, full arguments in column three, and an empty fourth
   usage column. The parser now accepts that exact shape and the hermetic test
-  covers start, active status, stop, and cleanup; no new live route claim is
-  made here.
+  covers start, active status, stop, and cleanup.
 - Status requires the owned module, virtual sink, and both destinations. Stop
   verifies unload and supports idempotent known stops.
 - `lr` is explicitly unsupported; latency, volume, and acoustic synchronization
   are not implemented.
 
-The implementation is pending review and is covered only by fake runners. No
-real route was created in this task.
+The implementation remains pending review. Dot's authorized live validation
+created one temporary mono route on Debian with PipeWire 1.4.2 and BlueZ 5.84,
+using Logitech G435 and Sony WH-CH520, both observed as A2DP. A single low-
+amplitude 440 Hz synthetic flow ran for 5 seconds through the virtual sink;
+the virtual sink and both Bluetooth sinks were RUNNING and `paplay` exited 0.
+The route then stopped cleanly, with the module and virtual sink absent and the
+original default sink unchanged. No music was played and no persistent system
+change was made.
+
+This proves software routing from one source to two A2DP sinks and clean
+lifecycle handling on that host. It does not prove audibility, acoustic
+synchronization, latency compensation, or compatibility with the unavailable
+JBL reference devices. The generated sink name, private indices, MACs, paths,
+and other sensitive identifiers are intentionally omitted.
 
 ## F10 boundary
 
@@ -119,12 +130,13 @@ F10 is implemented by this handoff.
   `.venv/bin/ruff check .` passed.
 - `git diff --check` passed. No new dependency or system change is part of the
   task.
-- The physical JBL devices were not available, so their compatibility remains
-  pending.
+- Dot's live route validation passed with the authorized substitute devices;
+  physical JBL compatibility, audibility, synchronization, and latency remain
+  unproven.
 
 ## Owner next action
 
 Review this F01-003 branch and its evidence. If approved, Cristian performs
-the push, pull request, review, and merge into `dev`. Dot must perform the
-separate authorized real-route validation before any physical compatibility
-claim.
+the push, pull request, review, and merge into `dev`. A proposed F01-004 is to
+integrate the lifecycle contract with the CLI and define safe cross-process
+handle/persistence behavior, or implement `lr` separately after owner review.

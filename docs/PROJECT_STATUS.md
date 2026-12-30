@@ -142,9 +142,18 @@ module listings accept the supported three- and four-column `pactl` forms. `lr`
 remains explicitly unsupported. F02 latency/volume policy and physical routing
 validation remain out of scope.
 
-All F01-003 evidence is hermetic and uses fake runners. No real module was
-loaded, no playback occurred, and no hardware or system configuration was
-changed by this task.
+Hermetic tests cover the lifecycle and error paths. Dot also completed one
+authorized live validation on Debian with PipeWire 1.4.2 and BlueZ 5.84 using
+Logitech G435 and Sony WH-CH520, both A2DP. One low-amplitude synthetic 440 Hz
+flow ran for 5 seconds through the temporary virtual sink; the virtual sink
+and both Bluetooth sinks were RUNNING and `paplay` exited 0. `stop_route`
+returned STOPPED, removed the module and virtual sink, and preserved the
+original default sink.
+
+This proves software routing from one source to two A2DP sinks and clean
+lifecycle handling on the tested host. It does not prove audibility, acoustic
+synchronization, latency compensation, or compatibility with the unavailable
+JBL reference devices. No music or persistent system change was involved.
 
 ## DJ-F01-003 read-only discovery context
 

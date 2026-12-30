@@ -191,6 +191,14 @@ The isolated CLI sequence also passed LR start, ACTIVE status, duplicate-start
 rejection, clean stop, and final STOPPED status with no residual record or
 modules.
 
+Dot additionally validated the LR CLI with the two authorized A2DP substitutes
+on Debian/PipeWire/BlueZ. A 12-second non-musical stereo stream with 440 Hz on
+L and 880 Hz on R kept the virtual sink and both destinations RUNNING; both
+loopbacks targeted their intended sinks and `paplay` exited 0. Stop removed
+the record, virtual sink, and three modules while preserving the default sink.
+This remains software/transport evidence only: physical audibility,
+synchronization, and JBL compatibility are not established.
+
 The session record lives under `$XDG_RUNTIME_DIR/dual-jbl-sound/`, requires a
 user-owned 0700 directory and 0600 record/lock files, uses a non-blocking
 `fcntl.flock` on a stable lock inode, and is atomically replaced. Record and

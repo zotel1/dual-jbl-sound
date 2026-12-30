@@ -7,11 +7,13 @@
 - CLI L/R lifecycle with an owned null-sink and fixed-target loopback
   graph, including cross-process session recovery and safe rollback.
 - Exact canonical ownership checks for all L/R modules and destinations.
+- Authorized CLI validation with two A2DP substitute devices, including LR
+  start/status/stop and a 12-second stereo synthetic stream.
 
 ### Limits
 
-- No real route or playback was run for this task. Channel isolation, audibility,
-  synchronization, latency, and JBL compatibility remain unverified.
+- The validation does not establish physical audibility or synchronization;
+  latency and JBL compatibility remain unverified.
 
 ## Unreleased — DJ-F01-004
 

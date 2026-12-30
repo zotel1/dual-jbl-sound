@@ -155,6 +155,21 @@ modules, sink, and private record were absent afterward and the private
 default remained unchanged. A destination-removal run reported FAILED, then
 stopped cleanly without redirecting the remaining loopback.
 
+### Authorized Bluetooth CLI validation for F01-005
+
+Dot validated the LR entry point on Debian with PipeWire 1.4.2 and BlueZ 5.84,
+using Logitech G435 and Sony WH-CH520 as A2DP substitutes. With no prior
+session, `start --mode lr` exited 0, `status` reported ACTIVE, and the private
+state directory/record had modes 0700/0600. One 12-second non-musical stereo
+stream carried 440 Hz on L and 880 Hz on R; the virtual sink and both A2DP
+sinks were RUNNING, two loopbacks targeted the intended destinations, three
+CLI-owned modules were present, and `paplay` exited 0.
+
+`stop` exited 0, `status` reported STOPPED, the record, virtual sink, and
+modules were absent, and the original default sink was unchanged. This does
+not establish physical audibility or synchronization; JBL devices remain
+pending. No MACs, private IDs, or sink names are recorded.
+
 ### Authorized live CLI validation
 
 Dot validated the entry point across independent CLI processes on Debian 13

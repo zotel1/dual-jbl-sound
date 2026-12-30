@@ -121,9 +121,11 @@ class PipeWireLRRouteMixin:
                         self._parse_module_id(result.stdout), module_name, " ".join(argv)
                     )
                 )
-            self._wait_for_lr_materialized(sink_name, destinations, default_before)
+            self._wait_for_lr_materialized(
+                sink_name, destinations, tuple(loaded), default_before
+            )
         except Exception as error:
-            cleanup_error = self._reconcile_lr(sink_name, destinations)
+            cleanup_error = self._reconcile_lr(sink_name, destinations, tuple(loaded))
             if cleanup_error is not None:
                 raise cleanup_error from error
             if isinstance(error, AudioAdapterError):
@@ -171,11 +173,15 @@ class PipeWireLRRouteMixin:
         )
 
     def _wait_for_lr_materialized(
-        self, sink_name: str, destinations: tuple[str, str], default_before: str
+        self,
+        sink_name: str,
+        destinations: tuple[str, str],
+        resources: tuple[RouteRuntimeResource, ...],
+        default_before: str,
     ) -> None:
         """Poll until all modules, targets, streams, and default state are correct."""
         for attempt in range(self._poll_attempts):
-            if self._inspect_lr(sink_name, destinations) is RouteStatus.ACTIVE:
+            if self._inspect_lr(sink_name, destinations, resources) is RouteStatus.ACTIVE:
                 if self._get_default_sink() == default_before:
                     return
                 raise AudioAdapterError(
@@ -200,6 +206,7 @@ class PipeWireLRRouteMixin:
         streams_ok = self._loopback_streams_match(exact, destinations)
         if (
             len(exact) == self._LR_MODULE_COUNT
+            and len(token_rows) == self._LR_MODULE_COUNT
             and sink_name in output_ids
             and set(destinations).issubset(output_ids)
             and streams_ok
@@ -210,6 +217,7 @@ class PipeWireLRRouteMixin:
             and not token_rows
             and sink_name not in output_ids
             and not self._streams_owned_by_name(sink_name)
+            and not self._streams_owned_by_resources(resources)
         ):
             return RouteStatus.STOPPED
         return RouteStatus.FAILED
@@ -232,15 +240,37 @@ class PipeWireLRRouteMixin:
         if not exact:
             raise AudioAdapterError("Could not stop L/R route: owned resources are missing.")
         for row in reversed(exact):
+            checked = self._resolve_rows(
+                self._all_module_rows(),
+                (RouteRuntimeResource(row[0], row[1], row[2]),),
+            )
+            if len(checked) != 1:
+                raise AudioAdapterError("Could not stop L/R route: module changed during teardown.")
             self._run_command(["pactl", "unload-module", str(row[0])], "Could not unload L/R route")
         self._wait_for_lr_cleanup(sink_name)
 
     def _reconcile_lr(
-        self, sink_name: str, destinations: tuple[str, str]
+        self,
+        sink_name: str,
+        destinations: tuple[str, str],
+        known: tuple[RouteRuntimeResource, ...],
     ) -> AudioAdapterError | None:
         """Reconcile by canonical arguments even when load output was unusable."""
+        canonical = self._canonical_resources(sink_name, destinations, ())
+        known_ids = {
+            (resource.module_name, resource.arguments): resource.module_id
+            for resource in known
+        }
+        plan = tuple(
+            RouteRuntimeResource(
+                known_ids.get((resource.module_name, resource.arguments)),
+                resource.module_name,
+                resource.arguments,
+            )
+            for resource in canonical
+        )
         try:
-            self._stop_lr(sink_name, destinations)
+            self._stop_lr(sink_name, destinations, plan)
         except AudioAdapterError as error:
             return error
         return None
@@ -301,8 +331,36 @@ class PipeWireLRRouteMixin:
 
     def _stream_endpoint_matches(self, kind: str, module_id: int, target: str) -> bool:
         """Check one endpoint's owner module and resolved target identity."""
+        matches = [
+            row
+            for row in self._json_list(["pactl", "-f", "json", "list", kind])
+            if self._owner_module(row) == module_id and self._stream_target(row, kind) == target
+        ]
+        return len(matches) == 1 and self._stream_properties_safe(matches[0])
+
+    @staticmethod
+    def _stream_properties_safe(row: dict[str, Any]) -> bool:
+        """Reject an observed stream that disables no-fallback safeguards."""
+        properties = row.get("properties")
+        if not isinstance(properties, dict):
+            return True
+        for key in ("node.dont-reconnect", "node.dont-fallback"):
+            if key in properties and str(properties[key]).lower() not in {"true", "1"}:
+                return False
+        return str(properties.get("channel_map", "mono")) == "mono"
+
+    def _streams_owned_by_resources(
+        self, resources: tuple[RouteRuntimeResource, ...]
+    ) -> bool:
+        """Detect endpoint streams owned by any known module ID."""
+        module_ids = {
+            resource.module_id for resource in resources if resource.module_id is not None
+        }
+        if not module_ids:
+            return False
         return any(
-            self._owner_module(row) == module_id and self._stream_target(row, kind) == target
+            self._owner_module(row) in module_ids
+            for kind in ("sink-inputs", "source-outputs")
             for row in self._json_list(["pactl", "-f", "json", "list", kind])
         )
 
@@ -372,6 +430,12 @@ class PipeWireLRRouteMixin:
         )
         supplied = [(item.module_name, item.arguments) for item in resources]
         expected = [(item.module_name, item.arguments) for item in canonical]
-        if supplied and any(pair not in expected for pair in supplied):
+        unknown = any(pair not in expected for pair in supplied)
+        positions = [expected.index(pair) for pair in supplied] if not unknown else []
+        if supplied and (
+            unknown
+            or len(set(supplied)) != len(supplied)
+            or positions != sorted(positions)
+        ):
             raise AudioAdapterError("Could not inspect L/R route: resource plan is invalid.")
         return resources or canonical

@@ -260,6 +260,16 @@ def test_lr_invalid_load_output_reconciles_by_canonical_arguments():
     with pytest.raises(AudioAdapterError, match="invalid module ID"):
         adapter.start_route(_request(RouteMode.LR))
     assert not runner.modules
+
+
+def test_lr_status_rejects_extra_module_with_same_owned_arguments():
+    """Reject duplicate role rows instead of treating the graph as active."""
+    runner = StatefulRunner(_sinks())
+    adapter = _adapter(runner)
+    handle = adapter.start_route(_request(RouteMode.LR))
+    runner.modules[99] = runner.modules[41]
+
+    assert adapter.get_route_status(handle) is RouteStatus.FAILED
 @pytest.mark.parametrize(
     "identity",
     ["bad name", "bad,name", 'bad"name', "bad\nname", "dual_jbl_sound_foreign"],

@@ -105,6 +105,10 @@ class RouteSessionRecord:
             raise SessionStoreError("Pending route session cannot contain a module ID.")
         if self.phase == "pending" and self.resources:
             raise SessionStoreError("Pending route session cannot contain resources.")
+        if self.mode == "mono" and self.resources:
+            raise SessionStoreError("Mono route session cannot contain L/R resources.")
+        if self.mode == "lr" and self.module_id is not None:
+            raise SessionStoreError("L/R route session cannot contain a mono module ID.")
         if self.module_id is not None and (
             type(self.module_id) is not int or not 0 <= self.module_id <= 2**32 - 1
         ):

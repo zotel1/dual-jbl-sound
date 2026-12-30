@@ -74,6 +74,8 @@ class PipeWireSessionMixin:
             raise AudioAdapterError("Could not restore route: stored resources are invalid.")
         if state.mode == "lr" and state.module_id is not None:
             raise AudioAdapterError("Could not restore route: L/R module ID is invalid.")
+        if state.mode == "mono" and state.resources:
+            raise AudioAdapterError("Could not restore route: mono state contains L/R resources.")
         expected_handle = (
             r"pending_[0-9a-f]{16}"
             if state.module_id is None and not state.resources

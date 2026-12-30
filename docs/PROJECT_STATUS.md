@@ -183,6 +183,13 @@ IDs and matching sink-input/source-output targets; it is still structural
 observation, not proof of physical channel isolation or audibility. Dot
 separately validated FL/FR separation and safe destination disappearance in an
 isolated virtual-only session, not Bluetooth or physical devices.
+The measured virtual run reported approximately A=999.39/2.50 and
+B=1.25/999.40 for the two channel magnitudes, under the experimental 3%
+leakage threshold. A second run removed destination A, observed FAILED, then
+stopped cleanly without redirecting B or changing the private default.
+The isolated CLI sequence also passed LR start, ACTIVE status, duplicate-start
+rejection, clean stop, and final STOPPED status with no residual record or
+modules.
 
 The session record lives under `$XDG_RUNTIME_DIR/dual-jbl-sound/`, requires a
 user-owned 0700 directory and 0600 record/lock files, uses a non-blocking

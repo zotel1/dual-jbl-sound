@@ -143,9 +143,17 @@ F01-004 is integrated in the base branch. DJ-F01-005 remains pending review.
   in this work unit; channel isolation, audibility, synchronization, Bluetooth
   behavior, and JBL compatibility remain physically unverified. Dot separately
   validated this three-module graph in an isolated virtual-only PipeWire session:
-  FL/FR synthetic tones stayed separated, destination disappearance did not
-  redirect the other loopback, and temporary resources were removed. This is
-  virtual software evidence only, not Bluetooth, physical, acoustic, or JBL proof.
+  the 440/880 Hz FL/FR magnitudes remained below the experimental 3% leakage
+  threshold at both virtual destinations, destination disappearance did not
+  redirect the other loopback, CLI status/stop recovered cleanly, and temporary
+  resources/default state were restored. This is virtual software evidence only,
+  not Bluetooth, physical, acoustic, or JBL proof.
+
+Dot's isolated CLI rerun then completed `start --mode lr`, `status ACTIVE`,
+duplicate-start rejection, and `stop` with `status STOPPED`; the generated
+modules, sink, and private record were absent afterward and the private
+default remained unchanged. A destination-removal run reported FAILED, then
+stopped cleanly without redirecting the remaining loopback.
 
 ### Authorized live CLI validation
 
@@ -184,7 +192,7 @@ F10 is implemented by this handoff.
   `.venv/bin/ruff check .` passed.
 - F01-003: `.venv/bin/python -m pytest -q` passed with 78 tests, and
   `.venv/bin/ruff check .` passed.
-- F01-004/F01-005: `.venv/bin/python -m pytest -q` passed with 108 tests, and
+- F01-004/F01-005: `.venv/bin/python -m pytest -q` passed with 113 tests, and
   `.venv/bin/ruff check .` passed. Special-file rejection includes FIFO
   records and lock paths without blocking. `git diff --check` passed.
 - `git diff --check` passed. No new dependency or system change is part of the

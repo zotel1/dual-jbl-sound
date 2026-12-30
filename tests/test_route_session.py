@@ -59,6 +59,22 @@ class SharedRunner:
                 )
                 lines.append(f"{module_id}\t{name}\t{arguments}")
             return self._result(args, "\n".join(lines))
+        if args in (
+            ["pactl", "-f", "json", "list", "sink-inputs"],
+            ["pactl", "-f", "json", "list", "source-outputs"],
+        ):
+            kind = args[-1]
+            rows = []
+            for module_id, value in self.modules.items():
+                name, arguments = value if isinstance(value, tuple) else (
+                    "module-combine-sink", value
+                )
+                if name != "module-loopback":
+                    continue
+                values = dict(token.split("=", 1) for token in arguments.split() if "=" in token)
+                key = "sink" if kind == "sink-inputs" else "source"
+                rows.append({key: values[key], "properties": {"pulse.module.id": module_id}})
+            return self._result(args, json.dumps(rows))
         if args[:2] == ["pactl", "load-module"]:
             arguments = " ".join(args[3:])
             module_name = args[2]

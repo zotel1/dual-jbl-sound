@@ -112,6 +112,13 @@ class RouteSessionRecord:
         if self.phase == "active" and self.module_id is None:
             if self.mode == "mono" or not self.resources:
                 raise SessionStoreError("Active route session requires owned resources.")
+        if self.phase == "active" and self.mode == "lr":
+            if len(self.resources) != 3 or any(
+                resource.module_id is None for resource in self.resources
+            ):
+                raise SessionStoreError("Active L/R route session requires three module resources.")
+            if len({resource.module_id for resource in self.resources}) != 3:
+                raise SessionStoreError("Active L/R route session module IDs must be distinct.")
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the validated record without adding diagnostic data."""

@@ -138,8 +138,8 @@ destinations. `stop_route` unloads only a module whose ownership and exact
 arguments match the in-memory record, verifies cleanup, and supports idempotent
 known stops. Cleanup refuses ambiguous generated sinks and uses bounded polling;
 module listings accept the supported three- and four-column `pactl` forms. The
-L/R route uses a stereo null sink, two front-channel remap sources, and two
-fixed-target mono loopbacks. Recovery derives the canonical five-module plan
+L/R route uses a stereo null sink and two fixed-target mono loopbacks with
+explicit channel properties. Recovery derives the canonical three-module plan
 and refuses altered or ambiguous resources. F02 latency/volume policy and
 physical routing validation remain out of scope.
 
@@ -173,14 +173,16 @@ described below.
 ## DJ-F01-005 L/R split route
 
 The CLI accepts `start --mode lr --a <left> --b <right>` and keeps the legacy
-`--left/--right` pair. The adapter uses PipeWire 1.4.2's documented
-`master_channel_map`, `channel_map`, explicit `source`/`sink`, no-move, and
-`remix` options. Hermetic tests cover exact arguments, fixed targets,
+`--left/--right` pair. The adapter uses PipeWire 1.4.2's documented `channel_map`, explicit
+`source`/`sink`, no-move, and `remix` options plus per-stream channel
+properties. Hermetic tests cover exact arguments, fixed targets,
 cross-process session state, rollback, partial cleanup, and default-sink
 protection. No real route, playback, hardware, or system configuration was
-used for this task. ACTIVE is structural observation of the exact graph and
-sink/destination presence, not proof of physical channel isolation or
-audibility. An authorized virtual-sink FL/FR measurement is required next.
+used for this task. ACTIVE additionally requires exact loopback owner module
+IDs and matching sink-input/source-output targets; it is still structural
+observation, not proof of physical channel isolation or audibility. Dot
+separately validated FL/FR separation and safe destination disappearance in an
+isolated virtual-only session, not Bluetooth or physical devices.
 
 The session record lives under `$XDG_RUNTIME_DIR/dual-jbl-sound/`, requires a
 user-owned 0700 directory and 0600 record/lock files, uses a non-blocking

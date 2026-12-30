@@ -126,11 +126,11 @@ audibility, acoustic synchronization, latency compensation, or JBL compatibility
 
 ## D-018 — Implement L/R as an owned, fixed-target module graph
 
-The L/R route uses one generated stereo null sink, two remap sources pinned to
-the monitor's front-left/front-right channels, and two mono loopbacks pinned to
-the selected destinations. Remaps disable remixing; loopbacks use explicit
-source/sink targets, no-move flags, and playback remixing. The adapter derives
-the exact five-module plan during recovery and refuses altered or ambiguous
-resources. This is a configuration/lifecycle decision, not proof of channel
+The L/R route uses one generated stereo null sink and two mono loopbacks pinned
+to the selected destinations. Each loopback uses explicit source/sink targets,
+no-move flags, playback remixing, and single-valued stream properties selecting
+FL or FR capture and MONO playback. This fixes both loopback ends without
+remap-source capture fallback. The adapter derives the exact three-module plan
+during recovery and refuses altered or ambiguous resources. This is a configuration/lifecycle decision, not proof of channel
 isolation; an authorized virtual-sink FL/FR measurement is required before
 physical validation.

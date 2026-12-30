@@ -129,20 +129,23 @@ F01-004 is integrated in the base branch. DJ-F01-005 remains pending review.
 ## DJ-F01-005 L/R route
 
 - `start --mode lr --a <left> --b <right>` creates one owned stereo null sink,
-  two `module-remap-source` modules pinned to its monitor's front-left and
-  front-right channels, and two `module-loopback` modules pinned to the selected
-  destinations. Remaps use `channels=1`, `channel_map=mono`, and `remix=no`;
-  loopbacks use explicit `source`/`sink`, fixed channel mapping, no-move flags,
-  and `remix=yes`.
-- Recovery derives the canonical five-module plan from the generated sink and
+  two `module-loopback` modules. Each loopback has explicit `source`/`sink`,
+  `channels=1`, `channel_map=mono`, no-move flags, and single-valued
+  `source_output_properties`/`sink_input_properties` selecting FL/FR and MONO.
+  This fixes both ends and avoids remap-source capture fallback.
+- Recovery derives the canonical three-module plan from the generated sink and
   destinations. It rejects altered plans, duplicate resources, foreign modules,
   recycled IDs, and ambiguous partial resources; it cleans only exact observed
   modules.
-- The plan follows [module-remap-source](https://raw.githubusercontent.com/PipeWire/pipewire/1.4.2/src/modules/module-protocol-pulse/modules/module-remap-source.c), [module-loopback source](https://raw.githubusercontent.com/PipeWire/pipewire/1.4.2/src/modules/module-protocol-pulse/modules/module-loopback.c), and [module-loopback documentation](https://docs.pipewire.org/1.4/page_module_loopback.html).
+- The plan follows [module-loopback source](https://raw.githubusercontent.com/PipeWire/pipewire/1.4.2/src/modules/module-protocol-pulse/modules/module-loopback.c), and [module-loopback documentation](https://docs.pipewire.org/1.4/page_module_loopback.html).
 - Tests verify exact arguments, fixed targets, fake cross-process recovery,
   rollback, and unchanged default-sink commands. No route or audio was created
   in this work unit; channel isolation, audibility, synchronization, Bluetooth
-  behavior, and JBL compatibility remain physically unverified.
+  behavior, and JBL compatibility remain physically unverified. Dot separately
+  validated this three-module graph in an isolated virtual-only PipeWire session:
+  FL/FR synthetic tones stayed separated, destination disappearance did not
+  redirect the other loopback, and temporary resources were removed. This is
+  virtual software evidence only, not Bluetooth, physical, acoustic, or JBL proof.
 
 ### Authorized live CLI validation
 

@@ -116,3 +116,10 @@ class PipeWireSessionMixin:
                 raise AudioAdapterError("Could not restore route: stored resource is invalid.")
             if state.mode == "mono" and resource.module_id is None:
                 raise AudioAdapterError("Could not restore route: stored mono resource is invalid.")
+        if state.mode == "lr" and state.resources:
+            if len(state.resources) != 3 or any(
+                resource.module_id is None for resource in state.resources
+            ):
+                raise AudioAdapterError("Could not restore route: L/R resource plan is incomplete.")
+            if len({resource.module_id for resource in state.resources}) != 3:
+                raise AudioAdapterError("Could not restore route: L/R module IDs collide.")

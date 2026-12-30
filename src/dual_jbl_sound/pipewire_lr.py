@@ -1,10 +1,12 @@
-"""PipeWire L/R split route built from documented Pulse modules."""
+"""PipeWire L/R split route built from fixed-target Pulse modules."""
 
 from __future__ import annotations
 
+import json
 import re
 import secrets
 from dataclasses import dataclass
+from typing import Any
 
 from dual_jbl_sound.domain import RouteHandle, RouteMode, RouteRequest, RouteStatus
 from dual_jbl_sound.ports import AudioAdapterError, RouteRuntimeResource, RouteRuntimeState
@@ -12,7 +14,7 @@ from dual_jbl_sound.ports import AudioAdapterError, RouteRuntimeResource, RouteR
 
 @dataclass
 class _OwnedLRRoute:
-    """Track all modules and names owned by one L/R route."""
+    """Track the owned L/R plan or a recoverable partial plan."""
 
     handle: RouteHandle
     sink_name: str
@@ -22,9 +24,10 @@ class _OwnedLRRoute:
 
 
 class PipeWireLRRouteMixin:
-    """Create two channel-isolated mono remaps and fixed-target loopbacks."""
+    """Create one null sink and two fixed-target, channel-mapped loopbacks."""
 
     _LR_PREFIX = "dual_jbl_sound_lr_"
+    _LR_MODULE_COUNT = 3
 
     def _initialize_lr_routes(self) -> None:
         """Initialize instance-local L/R ownership."""
@@ -43,11 +46,10 @@ class PipeWireLRRouteMixin:
             return super().get_route_status(handle)
         if route.stopped:
             return RouteStatus.STOPPED
-        status = self._inspect_lr(route.sink_name, route.destinations, route.resources)
-        return status
+        return self._inspect_lr(route.sink_name, route.destinations, route.resources)
 
     def stop_route(self, handle: RouteHandle) -> None:
-        """Stop only exact L/R resources or delegate mono ownership."""
+        """Stop only preflighted exact L/R resources or delegate mono ownership."""
         route = self._owned_lr_routes.get(handle.value)
         if route is None:
             return super().stop_route(handle)
@@ -57,7 +59,7 @@ class PipeWireLRRouteMixin:
         route.stopped = True
 
     def export_route_state(self, handle: RouteHandle) -> RouteRuntimeState:
-        """Export all L/R module identities for cross-process recovery."""
+        """Export all currently owned L/R module identities for recovery."""
         route = self._owned_lr_routes.get(handle.value)
         if route is None:
             return super().export_route_state(handle)
@@ -71,52 +73,35 @@ class PipeWireLRRouteMixin:
         )
 
     def inspect_route_state(self, state: RouteRuntimeState) -> RouteStatus:
-        """Observe stored L/R ownership without adopting it."""
+        """Observe stored L/R ownership without adopting or mutating it."""
         if state.mode != "lr":
             return super().inspect_route_state(state)
         self._validate_runtime_state(state)
-        resources = self._canonical_resources(state.sink_name, state.destinations, state.resources)
-        return self._inspect_lr(state.sink_name, state.destinations, resources)
+        self._canonical_resources(state.sink_name, state.destinations, state.resources)
+        return self._inspect_lr(state.sink_name, state.destinations, state.resources)
 
     def restore_route_state(self, state: RouteRuntimeState) -> RouteHandle:
-        """Adopt exact L/R modules, including a partial route missing its sink."""
+        """Adopt exact remaining L/R resources for safe cleanup recovery."""
         if state.mode != "lr":
             return super().restore_route_state(state)
         self._validate_runtime_state(state)
-        resources = self._canonical_resources(state.sink_name, state.destinations, state.resources)
-        rows = self._all_module_rows()
-        exact = self._exact_lr_rows(rows, resources)
-        token_rows = [row for row in rows if state.sink_name in row[2]]
-        partial_pending = not state.resources and state.handle.startswith("pending_")
-        if len(exact) != len(resources) and not partial_pending:
-            raise AudioAdapterError("Could not restore route: exact L/R modules were not found.")
-        if partial_pending:
-            if not exact or any(
-                not any(
-                    row[1] == resource.module_name and row[2] == resource.arguments
-                    for resource in resources
-                )
-                for row in token_rows
-            ):
-                raise AudioAdapterError("Could not restore route: L/R ownership is ambiguous.")
-        handle = RouteHandle(state.handle)
-        owned = tuple(
-            RouteRuntimeResource(module_id=row[0], module_name=row[1], arguments=row[2])
-            for row in exact
+        canonical = self._canonical_resources(
+            state.sink_name, state.destinations, state.resources
         )
+        exact = self._resolve_rows(self._all_module_rows(), canonical)
+        if not exact:
+            raise AudioAdapterError("Could not restore route: no exact L/R module remains.")
+        handle = RouteHandle(state.handle)
+        owned = tuple(RouteRuntimeResource(row[0], row[1], row[2]) for row in exact)
         self._owned_lr_routes[handle.value] = _OwnedLRRoute(
-            handle=handle,
-            sink_name=state.sink_name,
-            destinations=state.destinations,
-            resources=owned,
+            handle, state.sink_name, state.destinations, owned
         )
         return handle
 
     def _start_lr_route(self, request: RouteRequest, requested_name: str | None) -> RouteHandle:
-        """Load, verify, and own the documented split module graph."""
+        """Load, verify, and own the three-module L/R graph."""
         self._validate_destination_contract(request.destinations)
-        outputs = self.discover_outputs()
-        current = {output.identity: output for output in outputs}
+        current = {output.identity: output for output in self.discover_outputs()}
         for destination in request.destinations:
             if destination.identity not in current:
                 raise AudioAdapterError("Could not start L/R route: destination is unavailable.")
@@ -124,24 +109,21 @@ class PipeWireLRRouteMixin:
         sink_name = self._new_lr_sink_name(requested_name)
         destinations = (request.destinations[0].identity, request.destinations[1].identity)
         default_before = self._get_default_sink()
-        specs = self._lr_specs(sink_name, destinations)
         loaded: list[RouteRuntimeResource] = []
         try:
-            for module_name, arguments in specs:
+            for module_name, argv in self._lr_specs(sink_name, destinations):
                 result = self._run_command(
-                    ["pactl", "load-module", module_name, *arguments.split()],
+                    ["pactl", "load-module", module_name, *argv],
                     "Could not load L/R route module",
                 )
                 loaded.append(
                     RouteRuntimeResource(
-                        module_id=self._parse_module_id(result.stdout),
-                        module_name=module_name,
-                        arguments=arguments,
+                        self._parse_module_id(result.stdout), module_name, " ".join(argv)
                     )
                 )
-            self._wait_for_lr_materialized(sink_name, destinations, tuple(loaded), default_before)
+            self._wait_for_lr_materialized(sink_name, destinations, default_before)
         except Exception as error:
-            cleanup_error = self._reconcile_lr(sink_name, destinations, tuple(loaded))
+            cleanup_error = self._reconcile_lr(sink_name, destinations)
             if cleanup_error is not None:
                 raise cleanup_error from error
             if isinstance(error, AudioAdapterError):
@@ -149,10 +131,7 @@ class PipeWireLRRouteMixin:
             raise AudioAdapterError("Could not start L/R route safely.") from error
         handle = RouteHandle(f"dual_jbl_sound_route_{secrets.token_hex(8)}")
         self._owned_lr_routes[handle.value] = _OwnedLRRoute(
-            handle=handle,
-            sink_name=sink_name,
-            destinations=destinations,
-            resources=tuple(loaded),
+            handle, sink_name, destinations, tuple(loaded)
         )
         return handle
 
@@ -168,44 +147,35 @@ class PipeWireLRRouteMixin:
         return suffix
 
     @staticmethod
-    def _lr_specs(sink_name: str, destinations: tuple[str, str]) -> tuple[tuple[str, str], ...]:
-        """Build exact null, remap-source, and fixed-target loopback arguments."""
-        token = sink_name.removeprefix("dual_jbl_sound_")
-        left = f"dual_jbl_sound_{token}_left"
-        right = f"dual_jbl_sound_{token}_right"
-        common = (
-            "channels=1 channel_map=mono source_dont_move=true "
-            "sink_dont_move=true remix=yes"
-        )
+    def _lr_specs(
+        sink_name: str, destinations: tuple[str, str]
+    ) -> tuple[tuple[str, tuple[str, ...]], ...]:
+        """Build the null sink and two fixed-target loopback argv tuples."""
+        def loopback(position: str, destination: str) -> tuple[str, ...]:
+            """Build one loopback's single-valued property arguments."""
+            return (
+                f"source={sink_name}.monitor", f"sink={destination}", "channels=1",
+                "channel_map=mono", "source_dont_move=true", "sink_dont_move=true",
+                "remix=yes",
+                f'source_output_properties="audio.position=[{position}] '
+                'stream.dont-remix=true node.dont-fallback=true"',
+                'sink_input_properties="audio.position=[MONO] node.dont-fallback=true"',
+            )
         return (
             (
                 "module-null-sink",
-                f"sink_name={sink_name} channels=2 channel_map=front-left,front-right",
+                (f"sink_name={sink_name}", "channels=2", "channel_map=front-left,front-right"),
             ),
-            (
-                "module-remap-source",
-                f"source_name={left} master={sink_name}.monitor "
-                "master_channel_map=front-left channels=1 channel_map=mono remix=no",
-            ),
-            (
-                "module-remap-source",
-                f"source_name={right} master={sink_name}.monitor "
-                "master_channel_map=front-right channels=1 channel_map=mono remix=no",
-            ),
-            ("module-loopback", f"source={left} sink={destinations[0]} {common}"),
-            ("module-loopback", f"source={right} sink={destinations[1]} {common}"),
+            ("module-loopback", loopback("FL", destinations[0])),
+            ("module-loopback", loopback("FR", destinations[1])),
         )
 
     def _wait_for_lr_materialized(
-        self,
-        sink_name: str,
-        destinations: tuple[str, str],
-        resources: tuple[RouteRuntimeResource, ...],
-        default_before: str,
+        self, sink_name: str, destinations: tuple[str, str], default_before: str
     ) -> None:
-        """Poll until every exact module and sink is observable."""
+        """Poll until all modules, targets, streams, and default state are correct."""
         for attempt in range(self._poll_attempts):
-            if self._inspect_lr(sink_name, destinations, resources) is RouteStatus.ACTIVE:
+            if self._inspect_lr(sink_name, destinations) is RouteStatus.ACTIVE:
                 if self._get_default_sink() == default_before:
                     return
                 raise AudioAdapterError(
@@ -219,19 +189,28 @@ class PipeWireLRRouteMixin:
         self,
         sink_name: str,
         destinations: tuple[str, str],
-        resources: tuple[RouteRuntimeResource, ...],
+        resources: tuple[RouteRuntimeResource, ...] = (),
     ) -> RouteStatus:
-        """Observe exact resources, generated sink, and both destinations."""
-        resources = self._canonical_resources(sink_name, destinations, resources)
-        rows = self._all_module_rows()
-        exact = self._exact_lr_rows(rows, resources)
-        token_rows = [row for row in rows if sink_name in row[2]]
+        """Observe the complete graph and both loopback stream endpoints."""
+        canonical = self._canonical_resources(sink_name, destinations, resources)
+        module_rows = self._all_module_rows()
+        exact = self._resolve_rows(module_rows, canonical)
+        token_rows = [row for row in module_rows if sink_name in row[2]]
         output_ids = {output.identity for output in self.discover_outputs()}
-        has_sink = sink_name in output_ids
-        has_destinations = set(destinations).issubset(output_ids)
-        if len(exact) == len(resources) and has_sink and has_destinations:
+        streams_ok = self._loopback_streams_match(exact, destinations)
+        if (
+            len(exact) == self._LR_MODULE_COUNT
+            and sink_name in output_ids
+            and set(destinations).issubset(output_ids)
+            and streams_ok
+        ):
             return RouteStatus.ACTIVE
-        if not exact and not token_rows and not has_sink:
+        if (
+            not exact
+            and not token_rows
+            and sink_name not in output_ids
+            and not self._streams_owned_by_name(sink_name)
+        ):
             return RouteStatus.STOPPED
         return RouteStatus.FAILED
 
@@ -239,79 +218,146 @@ class PipeWireLRRouteMixin:
         self,
         sink_name: str,
         destinations: tuple[str, str],
-        resources: tuple[RouteRuntimeResource, ...],
+        resources: tuple[RouteRuntimeResource, ...] = (),
     ) -> None:
-        """Unload reverse-order exact modules and verify every owned resource is gone."""
-        rows = self._all_module_rows()
-        exact = self._exact_lr_rows(rows, resources)
-        token_rows = [row for row in rows if sink_name in row[2]]
+        """Preflight and unload only exact remaining graph modules in reverse order."""
         canonical = self._canonical_resources(sink_name, destinations, resources)
-        if token_rows:
-            for row in token_rows:
-                if not any(
-                    row[1] == resource.module_name and row[2] == resource.arguments
-                    for resource in canonical
-                ):
-                    raise AudioAdapterError("Could not stop L/R route: ownership is ambiguous.")
+        rows = self._all_module_rows()
+        exact = self._resolve_rows(rows, canonical)
+        token_rows = [row for row in rows if sink_name in row[2]]
+        if token_rows and len(exact) != len(token_rows):
+            raise AudioAdapterError("Could not stop L/R route: ownership is ambiguous.")
         if not exact and not token_rows and not self._sink_exists(sink_name):
             return
-        if not exact and not token_rows:
-            raise AudioAdapterError(
-                "Could not stop L/R route: owned sink remains without its modules."
-            )
+        if not exact:
+            raise AudioAdapterError("Could not stop L/R route: owned resources are missing.")
         for row in reversed(exact):
             self._run_command(["pactl", "unload-module", str(row[0])], "Could not unload L/R route")
-        self._wait_for_lr_cleanup(sink_name, destinations, resources)
+        self._wait_for_lr_cleanup(sink_name)
 
     def _reconcile_lr(
-        self,
-        sink_name: str,
-        destinations: tuple[str, str],
-        resources: tuple[RouteRuntimeResource, ...],
+        self, sink_name: str, destinations: tuple[str, str]
     ) -> AudioAdapterError | None:
-        """Rollback only modules whose complete generated arguments match exactly."""
+        """Reconcile by canonical arguments even when load output was unusable."""
         try:
-            self._stop_lr(sink_name, destinations, resources)
+            self._stop_lr(sink_name, destinations)
         except AudioAdapterError as error:
             return error
         return None
 
-    def _wait_for_lr_cleanup(
-        self,
-        sink_name: str,
-        destinations: tuple[str, str],
-        resources: tuple[RouteRuntimeResource, ...],
-    ) -> None:
-        """Bound cleanup observation without touching unrelated resources."""
-        del destinations
+    def _wait_for_lr_cleanup(self, sink_name: str) -> None:
+        """Bound cleanup observation, including loopback stream disappearance."""
         for attempt in range(self._poll_attempts):
-            rows = self._all_module_rows()
-            if not self._exact_lr_rows(rows, resources) and not any(
-                sink_name in row[2] for row in rows
-            ) and not self._sink_exists(sink_name):
+            modules_gone = not any(sink_name in row[2] for row in self._all_module_rows())
+            streams_gone = not self._streams_owned_by_name(sink_name)
+            if modules_gone and not self._sink_exists(sink_name) and streams_gone:
                 return
             if attempt + 1 < self._poll_attempts:
                 self._sleeper(self._poll_interval_seconds)
         raise AudioAdapterError(f"Could not confirm cleanup for generated sink {sink_name}.")
 
     @staticmethod
-    def _exact_lr_rows(
-        rows: list[tuple[int, str, str]],
-        resources: tuple[RouteRuntimeResource, ...],
+    def _resolve_rows(
+        rows: list[tuple[int, str, str]], resources: tuple[RouteRuntimeResource, ...]
     ) -> list[tuple[int, str, str]]:
-        """Match each resource by module name, exact arguments, and recorded ID."""
-        exact: list[tuple[int, str, str]] = []
+        """Resolve each canonical role once and reject duplicate or changed IDs."""
+        resolved: list[tuple[int, str, str]] = []
         for resource in resources:
             matches = [
                 row
                 for row in rows
-                if (resource.module_id is None or row[0] == resource.module_id)
-                and row[1] == resource.module_name
+                if row[1] == resource.module_name
                 and row[2] == resource.arguments
+                and (resource.module_id is None or row[0] == resource.module_id)
             ]
-            if len(matches) == 1:
-                exact.append(matches[0])
-        return exact
+            if len(matches) > 1:
+                raise AudioAdapterError(
+                    "Could not inspect L/R route: module ownership is ambiguous."
+                )
+            if matches:
+                if matches[0][0] in {row[0] for row in resolved}:
+                    raise AudioAdapterError("Could not inspect L/R route: module IDs collide.")
+                resolved.append(matches[0])
+        return resolved
+
+    def _loopback_streams_match(
+        self, rows: list[tuple[int, str, str]], destinations: tuple[str, str]
+    ) -> bool:
+        """Require each loopback's source-output and sink-input targets to match."""
+        if len(rows) != self._LR_MODULE_COUNT:
+            return False
+        loopbacks = [row for row in rows if row[1] == "module-loopback"]
+        if len(loopbacks) != 2:
+            return False
+        for row, destination in zip(loopbacks, destinations, strict=False):
+            args = dict(token.split("=", 1) for token in row[2].split() if "=" in token)
+            if args.get("sink") != destination:
+                return False
+            if not self._stream_endpoint_matches("sink-inputs", row[0], destination):
+                return False
+            if not self._stream_endpoint_matches("source-outputs", row[0], args.get("source", "")):
+                return False
+        return True
+
+    def _stream_endpoint_matches(self, kind: str, module_id: int, target: str) -> bool:
+        """Check one endpoint's owner module and resolved target identity."""
+        return any(
+            self._owner_module(row) == module_id and self._stream_target(row, kind) == target
+            for row in self._json_list(["pactl", "-f", "json", "list", kind])
+        )
+
+    def _streams_owned_by_name(self, sink_name: str) -> bool:
+        """Detect endpoint records that still mention the generated monitor."""
+        return any(
+            sink_name in json.dumps(row, sort_keys=True)
+            for kind in ("sink-inputs", "source-outputs")
+            for row in self._json_list(["pactl", "-f", "json", "list", kind])
+        )
+
+    def _json_list(self, command: list[str]) -> list[dict[str, Any]]:
+        """Read a bounded Pulse JSON list and reject malformed observations."""
+        result = self._run_command(command, "Could not inspect L/R streams")
+        try:
+            payload = json.loads(result.stdout)
+        except json.JSONDecodeError as error:
+            raise AudioAdapterError("Could not inspect L/R streams: invalid JSON.") from error
+        if not isinstance(payload, list) or any(not isinstance(row, dict) for row in payload):
+            raise AudioAdapterError("Could not inspect L/R streams: invalid JSON shape.")
+        return payload
+
+    @staticmethod
+    def _owner_module(row: dict[str, Any]) -> int | None:
+        """Read an owner module ID from the pulse property map."""
+        properties = row.get("properties")
+        if isinstance(properties, dict):
+            value = properties.get("pulse.module.id")
+            if type(value) is int and value >= 0:
+                return value
+            if isinstance(value, str) and value.isdigit():
+                return int(value)
+        value = row.get("owner_module", row.get("module"))
+        return value if type(value) is int and value >= 0 else None
+
+    def _stream_target(self, row: dict[str, Any], kind: str) -> str | None:
+        """Read a resolved source/sink name from supported Pulse JSON shapes."""
+        key = "sink" if kind == "sink-inputs" else "source"
+        value = row.get(key)
+        resolved = value if isinstance(value, str) else None
+        if type(value) is int:
+            list_name = "sinks" if key == "sink" else "sources"
+            for endpoint in self._json_list(["pactl", "-f", "json", "list", list_name]):
+                if endpoint.get("index") == value and isinstance(endpoint.get("name"), str):
+                    resolved = endpoint["name"]
+                    break
+        if resolved is not None:
+            return resolved
+        properties = row.get("properties")
+        if isinstance(properties, dict):
+            for candidate in ("node.target", "target.object", key):
+                value = properties.get(candidate)
+                if isinstance(value, str):
+                    return value
+        return None
 
     def _canonical_resources(
         self,
@@ -319,23 +365,13 @@ class PipeWireLRRouteMixin:
         destinations: tuple[str, str],
         resources: tuple[RouteRuntimeResource, ...],
     ) -> tuple[RouteRuntimeResource, ...]:
-        """Accept only the canonical five-module plan for this generated route."""
-        specs = self._lr_specs(sink_name, destinations)
-        canonical_pairs = set(specs)
-        supplied_pairs = [(resource.module_name, resource.arguments) for resource in resources]
-        if len(supplied_pairs) != len(set(supplied_pairs)) or any(
-            pair not in canonical_pairs for pair in supplied_pairs
-        ):
-            raise AudioAdapterError("Could not restore L/R route: resource plan is invalid.")
-        return resources or self._derived_resources(sink_name, destinations)
-
-    def _derived_resources(
-        self,
-        sink_name: str,
-        destinations: tuple[str, str],
-    ) -> tuple[RouteRuntimeResource, ...]:
-        """Derive pending L/R shapes while leaving module IDs unknown."""
-        return tuple(
-            RouteRuntimeResource(None, module_name, arguments)
-            for module_name, arguments in self._lr_specs(sink_name, destinations)
+        """Derive and validate the only accepted three-role plan."""
+        canonical = tuple(
+            RouteRuntimeResource(None, module_name, " ".join(argv))
+            for module_name, argv in self._lr_specs(sink_name, destinations)
         )
+        supplied = [(item.module_name, item.arguments) for item in resources]
+        expected = [(item.module_name, item.arguments) for item in canonical]
+        if supplied and any(pair not in expected for pair in supplied):
+            raise AudioAdapterError("Could not inspect L/R route: resource plan is invalid.")
+        return resources or canonical

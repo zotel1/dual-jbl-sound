@@ -4,8 +4,8 @@
 
 ### Added
 
-- CLI L/R lifecycle with an owned null-sink, channel remap, and fixed-target
-  loopback graph, including cross-process session recovery and safe rollback.
+- CLI L/R lifecycle with an owned null-sink and fixed-target loopback
+  graph, including cross-process session recovery and safe rollback.
 - Exact canonical ownership checks for all L/R modules and destinations.
 
 ### Limits

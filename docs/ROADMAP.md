@@ -2,7 +2,7 @@
 
 ## F00 — Audit and foundation
 
-**Status:** closure pending owner review.
+**Status:** integrated; closure pending owner approval.
 
 - Audit the host and repository without making compatibility claims beyond the
   evidence.
@@ -15,15 +15,28 @@ environment blocker is recorded.
 
 ## F01 — Dual audio engine
 
+**Status:** integrated; closure pending owner approval.
+
 - Define device, route, volume, latency, and lifecycle models.
 - Introduce domain and application boundaries with adapter protocols.
 - Implement the PipeWire adapter and first dual-output routing behavior.
 
 **Acceptance:** unit tests cover valid routes, ambiguous or missing devices,
 duplicate targets, lifecycle failures, and adapter error mapping; an explicitly
-prepared integration session verifies route creation and teardown.
+prepared integration session verifies mono/LR route creation and teardown.
+
+The current acceptance is software-only. Physical audibility, synchronization,
+latency compensation, and JBL compatibility remain separate validation flags.
 
 ## F02 — Latency and volume
+
+**Status:** not started; requires owner authorization.
+
+Proposed sequence: F02-001 volume contracts and bounded per-output operations;
+F02-002 secure persistence and CLI volume controls where ownership is proven;
+F02-003 latency/offset model and evidence-based compensation strategy; and
+F02-004 authorized physical measurement and closure. Do not promise
+synchronization before F02-004 evidence.
 
 - Implement per-output volume control.
 - Represent latency offsets and calibration data.
@@ -83,4 +96,4 @@ dependencies to local operation.
 - Evaluate PyInstaller or another suitable packager when this phase begins.
 - Document PipeWire, WirePlumber, and BlueZ system dependencies.
 
-F10 is not implemented during F00 closure.
+F10 is not implemented during F01 closure.

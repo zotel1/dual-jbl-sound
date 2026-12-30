@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — DJ-F01-006
+
+### Changed
+
+- Recorded F01-001 through F01-005 as integrated and reconciled the current
+  CLI, architecture, roadmap, and handoff status.
+- Added the proposed, not-started F02 sequence for volume and latency work.
+
 ## Unreleased — DJ-F01-005
 
 ### Added
@@ -15,7 +23,7 @@
 - The validation does not establish physical audibility or synchronization;
   latency and JBL compatibility remain unverified.
 
-## Unreleased — DJ-F01-004
+## Unreleased — DJ-F01-004 (historical entry)
 
 ### Added
 

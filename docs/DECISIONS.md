@@ -95,3 +95,12 @@ F01-003 supports only duplicated stereo `mono`; `lr` remains explicitly
 unsupported. Active status means the owned module, virtual sink, and destination
 identities are observed, not that audio is audible or synchronized. Latency,
 volume, and physical validation remain future work.
+
+## D-015 — Bound route reconciliation and refuse ambiguous cleanup
+
+Temporary route materialization and cleanup use finite polling limits. Cleanup
+may unload only a module whose generated sink name and exact route arguments
+match the in-memory route; if a generated sink or conflicting module remains
+without proof of ownership, the adapter reports the safe generated sink name
+instead of unloading an ambiguous module. The user's default is checked again
+after materialization before a handle is returned.

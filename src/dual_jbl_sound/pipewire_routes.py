@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 import secrets
 from collections.abc import Callable, Mapping
@@ -27,6 +28,8 @@ class PipeWireRouteLifecycleMixin:
 
     _MODULE_COMMAND = ("pactl", "list", "short", "modules")
     _IDENTITY_PATTERN = re.compile(r"^[A-Za-z0-9._-]+$")
+    _MAX_POLL_ATTEMPTS = 20
+    _MAX_POLL_INTERVAL_SECONDS = 1.0
     _ROUTE_PREFIX = "dual_jbl_sound_"
 
     def _initialize_route_lifecycle(
@@ -37,8 +40,14 @@ class PipeWireRouteLifecycleMixin:
         poll_interval_seconds: float,
     ) -> None:
         """Initialize in-memory ownership and bounded materialization polling."""
-        if poll_attempts < 1 or poll_interval_seconds < 0:
-            raise ValueError("polling configuration must be positive and non-negative.")
+        if (
+            poll_attempts < 1
+            or poll_attempts > self._MAX_POLL_ATTEMPTS
+            or not math.isfinite(poll_interval_seconds)
+            or poll_interval_seconds < 0
+            or poll_interval_seconds > self._MAX_POLL_INTERVAL_SECONDS
+        ):
+            raise ValueError("polling configuration is outside the bounded range.")
         self._sleeper = sleeper
         self._name_factory = name_factory or (lambda: secrets.token_hex(8))
         self._poll_attempts = poll_attempts
@@ -66,10 +75,10 @@ class PipeWireRouteLifecycleMixin:
         try:
             result = self._run_command(load_args, "Could not load combine sink")
             module_id = self._parse_module_id(result.stdout)
+            self._wait_for_materialized_route(sink_name, module_id, destination_ids)
             default_after = self._get_default_sink()
             if default_after != default_before:
                 raise AudioAdapterError("Could not start route: default sink changed unexpectedly.")
-            self._wait_for_materialized_route(sink_name, module_id, destination_ids)
         except Exception as error:
             cleanup_error = self._reconcile_partial_route(sink_name, destination_ids)
             if cleanup_error is not None:
@@ -108,10 +117,15 @@ class PipeWireRouteLifecycleMixin:
         route = self._owned_route(handle)
         if route.stopped:
             return
-        modules = self._owned_module_rows(route.sink_name, route.destination_ids)
+        all_modules = self._module_rows()
+        modules = self._matching_module_rows(all_modules, route.sink_name, route.destination_ids)
+        named_modules = self._module_rows_with_sink_name(all_modules, route.sink_name)
         if not modules:
-            outputs = self.discover_outputs()
-            if route.sink_name not in {output.identity for output in outputs}:
+            if named_modules:
+                raise AudioAdapterError(
+                    "Could not stop route: ownership could not be proven safely."
+                )
+            if not self._sink_exists(route.sink_name):
                 route.stopped = True
                 return
             raise AudioAdapterError("Could not stop route: owned module is missing.")
@@ -122,10 +136,7 @@ class PipeWireRouteLifecycleMixin:
             ["pactl", "unload-module", str(route.module_id)],
             "Could not unload route",
         )
-        if self._owned_module_rows(route.sink_name, route.destination_ids):
-            raise AudioAdapterError("Could not stop route: owned module is still present.")
-        if route.sink_name in {output.identity for output in self.discover_outputs()}:
-            raise AudioAdapterError("Could not stop route: virtual sink is still present.")
+        self._wait_for_cleanup(route.sink_name, route.destination_ids)
         route.stopped = True
 
     def get_route_sink_name(self, handle: RouteHandle) -> str:
@@ -179,7 +190,10 @@ class PipeWireRouteLifecycleMixin:
     def _get_default_sink(self) -> str:
         """Read the user's default sink without changing it."""
         result = self._run_command(["pactl", "get-default-sink"], "Could not read default sink")
-        return result.stdout.strip()
+        default_sink = result.stdout.strip()
+        if not default_sink:
+            raise AudioAdapterError("Could not read default sink: no default sink was reported.")
+        return default_sink
 
     @staticmethod
     def _parse_module_id(stdout: str) -> int:
@@ -213,49 +227,108 @@ class PipeWireRouteLifecycleMixin:
                 self._sleeper(self._poll_interval_seconds)
         raise last_error or AudioAdapterError("Could not start route: route did not materialize.")
 
+    def _module_rows(self) -> list[tuple[int, str]]:
+        """Parse only numeric module records and select the final args column."""
+        result = self._run_command(list(self._MODULE_COMMAND), "Could not inspect route modules")
+        rows: list[tuple[int, str]] = []
+        for raw_line in result.stdout.splitlines():
+            fields = raw_line.split("\t")
+            if len(fields) == 3:
+                module_id, module_name, arguments = fields
+            elif len(fields) == 4 and fields[2].isdigit():
+                module_id, module_name, _, arguments = fields
+            else:
+                continue
+            if not module_id.isdigit() or module_name != "module-combine-sink":
+                continue
+            rows.append((int(module_id), arguments))
+        return rows
+
     def _owned_module_rows(
         self,
         sink_name: str,
         destination_ids: tuple[str, str],
     ) -> list[tuple[int, str]]:
-        """Return only exact module-combine-sink records owned by this route shape."""
-        result = self._run_command(list(self._MODULE_COMMAND), "Could not inspect route modules")
+        """Return exact module records owned by this route shape."""
+        return self._matching_module_rows(self._module_rows(), sink_name, destination_ids)
+
+    @staticmethod
+    def _matching_module_rows(
+        rows: list[tuple[int, str]],
+        sink_name: str,
+        destination_ids: tuple[str, str],
+    ) -> list[tuple[int, str]]:
+        """Filter module rows by exact generated name and route arguments."""
         expected = (
             f"sink_name={sink_name}",
             f"sinks={destination_ids[0]},{destination_ids[1]}",
             "channels=2",
             "channel_map=front-left,front-right",
         )
-        matches: list[tuple[int, str]] = []
-        for raw_line in result.stdout.splitlines():
-            fields = raw_line.split("\t", 2)
-            if len(fields) != 3 or not fields[0].isdigit() or fields[1] != "module-combine-sink":
-                continue
-            if tuple(fields[2].split()) == expected:
-                matches.append((int(fields[0]), fields[2]))
-        return matches
+        return [row for row in rows if tuple(row[1].split()) == expected]
+
+    @staticmethod
+    def _module_rows_with_sink_name(
+        rows: list[tuple[int, str]],
+        sink_name: str,
+    ) -> list[tuple[int, str]]:
+        """Find any combine module that claims the generated sink name."""
+        token = f"sink_name={sink_name}"
+        return [row for row in rows if token in row[1].split()]
+
+    def _sink_exists(self, sink_name: str) -> bool:
+        """Observe whether a generated virtual sink currently exists."""
+        return sink_name in {output.identity for output in self.discover_outputs()}
+
+    def _wait_for_cleanup(
+        self,
+        sink_name: str,
+        destination_ids: tuple[str, str],
+    ) -> None:
+        """Wait a bounded interval for both owned module and sink disappearance."""
+        for attempt in range(self._poll_attempts):
+            rows = self._module_rows()
+            has_exact_match = self._matching_module_rows(rows, sink_name, destination_ids)
+            has_named_module = self._module_rows_with_sink_name(rows, sink_name)
+            if not has_exact_match and not has_named_module and not self._sink_exists(sink_name):
+                return
+            if attempt + 1 < self._poll_attempts:
+                self._sleeper(self._poll_interval_seconds)
+        raise AudioAdapterError(
+            f"Could not confirm cleanup for generated sink {sink_name}."
+        )
 
     def _reconcile_partial_route(
         self,
         sink_name: str,
         destination_ids: tuple[str, str],
     ) -> AudioAdapterError | None:
-        """Unload one unequivocal partial route and report uncertain ownership."""
+        """Reconcile partial effects without unloading ambiguous ownership."""
         try:
-            matches = self._owned_module_rows(sink_name, destination_ids)
-            if not matches:
-                return None
-            if len(matches) != 1:
+            for attempt in range(self._poll_attempts):
+                rows = self._module_rows()
+                matches = self._matching_module_rows(rows, sink_name, destination_ids)
+                named_modules = self._module_rows_with_sink_name(rows, sink_name)
+                if len(matches) > 1 or (named_modules and not matches):
+                    return AudioAdapterError(
+                        f"Cleanup not confirmed for generated sink {sink_name}."
+                    )
+                if len(matches) == 1:
+                    self._run_command(
+                        ["pactl", "unload-module", str(matches[0][0])],
+                        "Could not clean partial route",
+                    )
+                    self._wait_for_cleanup(sink_name, destination_ids)
+                    return None
+                if not self._sink_exists(sink_name):
+                    if attempt + 1 < self._poll_attempts:
+                        self._sleeper(self._poll_interval_seconds)
+                        continue
+                    return None
                 return AudioAdapterError(
-                    "Could not clean partial route: ownership is ambiguous for the generated route."
+                    f"Cleanup not confirmed for generated sink {sink_name}."
                 )
-            self._run_command(
-                ["pactl", "unload-module", str(matches[0][0])],
-                "Could not clean partial route",
-            )
-            if self._owned_module_rows(sink_name, destination_ids):
-                return AudioAdapterError("Could not clean partial route: module remains present.")
-            return None
+            return AudioAdapterError(f"Cleanup not confirmed for generated sink {sink_name}.")
         except AudioAdapterError as error:
             return error
 

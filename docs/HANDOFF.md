@@ -79,7 +79,11 @@ compatibility, audibility, or synchronization.
 - Revalidates destinations immediately before loading, rejects unsafe identities,
   rejects non-A2DP Bluetooth profiles, and allows local outputs.
 - Reads the default sink before/after, verifies exact module ownership and sink
-  materialization, and cleans only unequivocal partial routes.
+  materialization, rechecks the default after materialization, and cleans only
+  unequivocal partial routes. Ambiguous cleanup is reported with only the safe
+  generated sink name; polling is finite and bounded.
+- Parses the supported three- and four-column `pactl list short modules` forms
+  without treating auxiliary lines as module records.
 - Status requires the owned module, virtual sink, and both destinations. Stop
   verifies unload and supports idempotent known stops.
 - `lr` is explicitly unsupported; latency, volume, and acoustic synchronization
@@ -106,7 +110,7 @@ F10 is implemented by this handoff.
   `.venv/bin/ruff check .` passed.
 - F01-002: `.venv/bin/python -m pytest -q` passed with 49 tests, and
   `.venv/bin/ruff check .` passed.
-- F01-003: `.venv/bin/python -m pytest -q` passed with 68 tests, and
+- F01-003: `.venv/bin/python -m pytest -q` passed with 78 tests, and
   `.venv/bin/ruff check .` passed.
 - `git diff --check` passed. No new dependency or system change is part of the
   task.

@@ -55,8 +55,6 @@ class PipeWireAudioAdapter(PipeWireRouteLifecycleMixin):
         """Configure command execution, route naming, and bounded polling."""
         if not 0 < timeout_seconds <= self._MAX_TIMEOUT_SECONDS:
             raise ValueError("timeout_seconds must be greater than 0 and at most 30.")
-        if poll_attempts < 1 or poll_interval_seconds < 0:
-            raise ValueError("polling configuration must be positive and non-negative.")
         self._runner = runner
         self._timeout_seconds = timeout_seconds
         self._initialize_route_lifecycle(

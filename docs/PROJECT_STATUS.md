@@ -137,8 +137,10 @@ owned module and virtual sink, and returns an in-memory opaque handle.
 `get_route_status` observes the owned module, virtual sink, and both
 destinations. `stop_route` unloads only a module whose ownership and exact
 arguments match the in-memory record, verifies cleanup, and supports idempotent
-known stops. `lr` remains explicitly unsupported. F02 latency/volume policy and
-physical routing validation remain out of scope.
+known stops. Cleanup refuses ambiguous generated sinks and uses bounded polling;
+module listings accept the supported three- and four-column `pactl` forms. `lr`
+remains explicitly unsupported. F02 latency/volume policy and physical routing
+validation remain out of scope.
 
 All F01-003 evidence is hermetic and uses fake runners. No real module was
 loaded, no playback occurred, and no hardware or system configuration was

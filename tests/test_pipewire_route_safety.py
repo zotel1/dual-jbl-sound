@@ -67,7 +67,7 @@ class SafetyRunner:
             lines = []
             for module_id, (name, arguments) in self.modules.items():
                 column = (
-                    f"{module_id}\t{name}\t0\t{arguments}"
+                    f"{module_id}\t{name}\t{arguments}\t"
                     if self.four_columns
                     else f"{module_id}\t{name}\t{arguments}"
                 )
@@ -118,13 +118,17 @@ def _adapter(runner: SafetyRunner, **kwargs: Any) -> PipeWireAudioAdapter:
     )
 
 
-def test_four_column_module_listing_uses_only_final_arguments_column():
-    """Accept pactl listings that include a numeric usage column."""
-    adapter = _adapter(SafetyRunner(four_columns=True))
+def test_real_four_column_module_listing_supports_full_lifecycle():
+    """Handle the real pactl row with arguments in column three and empty usage."""
+    runner = SafetyRunner(four_columns=True)
+    adapter = _adapter(runner)
 
     handle = adapter.start_route(_request())
 
     assert adapter.get_route_sink_name(handle) == "dual_jbl_sound_test"
+    adapter.stop_route(handle)
+    assert not runner.modules
+    assert not any(sink["name"] == "dual_jbl_sound_test" for sink in runner.sinks)
 
 
 def test_default_change_after_materialization_rolls_back():

@@ -235,6 +235,8 @@ class PipeWireRouteLifecycleMixin:
             fields = raw_line.split("\t")
             if len(fields) == 3:
                 module_id, module_name, arguments = fields
+            elif len(fields) == 4 and (fields[3] == "" or fields[3].isdigit()):
+                module_id, module_name, arguments, _ = fields
             elif len(fields) == 4 and fields[2].isdigit():
                 module_id, module_name, _, arguments = fields
             else:

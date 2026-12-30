@@ -84,6 +84,11 @@ compatibility, audibility, or synchronization.
   generated sink name; polling is finite and bounded.
 - Parses the supported three- and four-column `pactl list short modules` forms
   without treating auxiliary lines as module records.
+- Dot's authorized live check found the Debian/PipeWire row has the numeric
+  module ID, module name, full arguments in column three, and an empty fourth
+  usage column. The parser now accepts that exact shape and the hermetic test
+  covers start, active status, stop, and cleanup; no new live route claim is
+  made here.
 - Status requires the owned module, virtual sink, and both destinations. Stop
   verifies unload and supports idempotent known stops.
 - `lr` is explicitly unsupported; latency, volume, and acoustic synchronization

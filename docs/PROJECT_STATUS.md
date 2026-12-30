@@ -170,7 +170,7 @@ or mutation because L/R remains F01-005 scope.
 
 The session record lives under `$XDG_RUNTIME_DIR/dual-jbl-sound/`, requires a
 user-owned 0700 directory and 0600 record/lock files, uses a non-blocking
-`fcntl.flock`, and is atomically replaced. It stores only schema/phase,
+`fcntl.flock` on a stable lock inode, and is atomically replaced. It stores only schema/phase,
 generated sink name, opaque handle, runtime destination identities, and the
 ephemeral module ID. The legacy `ConfigStore` and HOME configuration are not
 used as route activity evidence. There is no fallback to public `/tmp` and no
@@ -179,5 +179,6 @@ reboot persistence.
 Fresh CLI processes revalidate exact module arguments, generated sink, module
 ID when present, and destinations before reporting ACTIVE or unloading. A
 missing module and virtual sink are observed as STOPPED; ambiguous or foreign
-ownership remains FAILED and is not unloaded. The same-UID process boundary is
+ownership remains FAILED and is not unloaded. Pending intent is cleared only
+after an unequivocal STOPPED observation. The same-UID process boundary is
 not a security boundary beyond filesystem ownership and locking.

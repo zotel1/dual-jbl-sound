@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import secrets
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
 
@@ -44,6 +45,14 @@ class RouteSessionError(RuntimeError):
     """Indicate a safe session lifecycle failure."""
 
 
+@dataclass(frozen=True)
+class StartedRoute:
+    """Return the verified handle and safe generated sink name from start."""
+
+    handle: RouteHandle
+    sink_name: str
+
+
 class RouteSessionManager:
     """Coordinate one route, its private record, and adapter ownership."""
 
@@ -58,7 +67,7 @@ class RouteSessionManager:
         mode: RouteMode,
         first_query: str,
         second_query: str,
-    ) -> RouteHandle:
+    ) -> StartedRoute:
         """Resolve, reserve, start, and persist one verified route atomically."""
         if mode is not RouteMode.MONO:
             raise RouteSessionError("lr routing is not implemented; no route was changed.")
@@ -93,8 +102,9 @@ class RouteSessionManager:
                     self._store.save(active)
                 except Exception as error:
                     self._stop_after_persist_failure(handle, error)
-                return handle
+                return StartedRoute(handle=handle, sink_name=sink_name)
             except Exception as error:
+                self._reconcile_pending_after_failure(pending)
                 raise RouteSessionError(
                     self._safe_message(error, "Could not start route.")
                 ) from error
@@ -104,12 +114,6 @@ class RouteSessionManager:
         with self._store.locked():
             record = self._store.load()
             return SessionStatus.STOPPED if record is None else self._inspect(record)
-
-    def current_sink_name(self) -> str | None:
-        """Return the safe generated sink name from the current private record."""
-        with self._store.locked():
-            record = self._store.load()
-            return None if record is None else record.sink_name
 
     def stop(self) -> SessionStatus:
         """Restore and stop only the exact recorded route, then clear state."""
@@ -165,6 +169,14 @@ class RouteSessionManager:
         raise RouteSessionError(
             "Route state could not be saved; route was cleaned safely."
         ) from error
+
+    def _reconcile_pending_after_failure(self, pending: RouteSessionRecord) -> None:
+        """Clear pending intent only when the adapter proves no route remains."""
+        try:
+            if self._inspect(pending) is SessionStatus.STOPPED:
+                self._store.clear()
+        except Exception:
+            return
 
     @staticmethod
     def _record_from_runtime(runtime: RouteRuntimeState) -> RouteSessionRecord:

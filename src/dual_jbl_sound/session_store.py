@@ -5,6 +5,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import re
 import stat
 import tempfile
 from collections.abc import Iterator
@@ -40,16 +41,29 @@ class RouteSessionRecord:
             raise SessionStoreError("Route session schema or phase is invalid.")
         if not isinstance(self.phase, str) or self.phase not in {"pending", "active"}:
             raise SessionStoreError("Route session schema or phase is invalid.")
-        if not _safe_name(self.sink_name, "dual_jbl_sound_"):
+        if not _safe_generated_name(self.sink_name):
             raise SessionStoreError("Route session sink name is invalid.")
-        if not _safe_text(self.handle) or len(self.handle) > 256:
+        expected_handle = (
+            r"pending_[0-9a-f]{16}"
+            if self.phase == "pending"
+            else r"dual_jbl_sound_route_[0-9a-f]{16}"
+        )
+        if not isinstance(self.handle, str) or not re.fullmatch(expected_handle, self.handle):
             raise SessionStoreError("Route session handle is invalid.")
-        if len(self.destinations) != 2 or any(not _safe_text(item) for item in self.destinations):
+        if (
+            len(self.destinations) != 2
+            or any(not _safe_destination(item) for item in self.destinations)
+            or len(set(self.destinations)) != 2
+        ):
             raise SessionStoreError("Route session destinations are invalid.")
+        if self.phase == "pending" and self.module_id is not None:
+            raise SessionStoreError("Pending route session cannot contain a module ID.")
         if self.module_id is not None and (
-            type(self.module_id) is not int or not 0 <= self.module_id <= 2**31 - 1
+            type(self.module_id) is not int or not 0 <= self.module_id <= 2**32 - 1
         ):
             raise SessionStoreError("Route session module ID is invalid.")
+        if self.phase == "active" and self.module_id is None:
+            raise SessionStoreError("Active route session requires a module ID.")
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the validated record without adding diagnostic data."""
@@ -89,11 +103,14 @@ class SessionStore:
 
     def __init__(self, base_dir: Path | None = None) -> None:
         """Use an injected directory or the user runtime directory only."""
+        self._runtime_root: Path | None = None
         if base_dir is None:
             runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
             if not runtime_dir:
                 raise SessionStoreError("XDG_RUNTIME_DIR is required for route session state.")
-            base_dir = Path(runtime_dir) / "dual-jbl-sound"
+            self._runtime_root = Path(runtime_dir)
+            self._validate_runtime_root()
+            base_dir = self._runtime_root / "dual-jbl-sound"
         self._base_dir = base_dir
 
     @property
@@ -110,23 +127,34 @@ class SessionStore:
         """Load one validated record, returning none when it does not exist."""
         self._ensure_directory()
         path = self.record_path
-        if not path.exists():
-            return None
-        self._validate_regular(path, self._FILE_MODE)
-        if path.stat().st_size > self._MAX_BYTES:
-            raise SessionStoreError("Route session record is too large.")
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        except FileNotFoundError:
+            return None
+        except OSError as error:
+            raise SessionStoreError("Route session record is not a safe regular file.") from error
+        try:
+            info = os.fstat(fd)
+            self._validate_stat(info, self._FILE_MODE)
+            if info.st_size > self._MAX_BYTES:
+                raise SessionStoreError("Route session record is too large.")
+            raw = os.read(fd, self._MAX_BYTES + 1)
+            if len(raw) > self._MAX_BYTES:
+                raise SessionStoreError("Route session record is too large.")
+            data = json.loads(raw.decode("utf-8"))
+        except SessionStoreError:
+            raise
         except (OSError, UnicodeError, json.JSONDecodeError) as error:
             raise SessionStoreError("Route session record is unreadable or corrupt.") from error
+        finally:
+            os.close(fd)
         return RouteSessionRecord.from_dict(data)
 
     def save(self, record: RouteSessionRecord) -> None:
         """Atomically replace the private record with validated JSON."""
         self._ensure_directory()
         path = self.record_path
-        if path.exists() or path.is_symlink():
-            self._validate_regular(path, self._FILE_MODE)
+        self._validate_optional_regular(path, self._FILE_MODE)
         payload = json.dumps(record.to_dict(), sort_keys=True, separators=(",", ":"))
         if len(payload.encode("utf-8")) > self._MAX_BYTES:
             raise SessionStoreError("Route session record is too large.")
@@ -163,14 +191,26 @@ class SessionStore:
         """Hold a non-blocking user-session lock for one lifecycle operation."""
         self._ensure_directory()
         lock_path = self._base_dir / ".lock"
-        if lock_path.exists() or lock_path.is_symlink():
-            self._validate_regular(lock_path, self._FILE_MODE)
+        fd: int | None = None
         try:
-            fd = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, self._FILE_MODE)
-            os.fchmod(fd, self._FILE_MODE)
+            try:
+                fd = os.open(
+                    lock_path,
+                    os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                    self._FILE_MODE,
+                )
+                os.fchmod(fd, self._FILE_MODE)
+            except FileExistsError:
+                fd = os.open(lock_path, os.O_RDWR | os.O_NOFOLLOW)
+            self._validate_stat(os.fstat(fd), self._FILE_MODE)
+        except SessionStoreError:
+            if fd is not None:
+                os.close(fd)
+            raise
         except OSError as error:
+            if fd is not None:
+                os.close(fd)
             raise SessionStoreError("Could not open route session lock.") from error
-        acquired = False
         try:
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -178,23 +218,22 @@ class SessionStore:
                 raise SessionLockBusy(
                     "Another route lifecycle operation is in progress."
                 ) from error
-            acquired = True
             yield
         finally:
             try:
                 fcntl.flock(fd, fcntl.LOCK_UN)
             finally:
                 os.close(fd)
-                if acquired:
-                    lock_path.unlink(missing_ok=True)
 
     def _ensure_directory(self) -> None:
         """Create or validate the user-only state directory."""
         try:
+            if self._runtime_root is not None:
+                self._validate_runtime_root()
             if self._base_dir.exists() or self._base_dir.is_symlink():
                 self._validate_directory()
             else:
-                self._base_dir.mkdir(parents=True, mode=self._DIR_MODE)
+                self._base_dir.mkdir(mode=self._DIR_MODE)
                 self._validate_directory()
         except OSError as error:
             raise SessionStoreError("Could not prepare private route session directory.") from error
@@ -207,25 +246,66 @@ class SessionStore:
         if stat.S_IMODE(info.st_mode) != self._DIR_MODE:
             raise SessionStoreError("Route session directory must have mode 0700.")
 
+    def _validate_runtime_root(self) -> None:
+        """Require XDG_RUNTIME_DIR to be an existing private absolute directory."""
+        assert self._runtime_root is not None
+        if not self._runtime_root.is_absolute():
+            raise SessionStoreError("XDG_RUNTIME_DIR must be an absolute path.")
+        try:
+            info = self._runtime_root.lstat()
+        except OSError as error:
+            raise SessionStoreError("XDG_RUNTIME_DIR is not accessible.") from error
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+            raise SessionStoreError("XDG_RUNTIME_DIR must be a user-owned directory.")
+        if stat.S_IMODE(info.st_mode) != self._DIR_MODE:
+            raise SessionStoreError("XDG_RUNTIME_DIR must have mode 0700.")
+
     @staticmethod
     def _validate_regular(path: Path, expected_mode: int) -> None:
         """Reject symlinks, non-files, foreign ownership, and unsafe modes."""
-        info = path.lstat()
+        try:
+            info = path.lstat()
+        except OSError as error:
+            raise SessionStoreError(
+                "Route session path is not a user-owned regular file."
+            ) from error
+        SessionStore._validate_stat(info, expected_mode)
+
+    @staticmethod
+    def _validate_stat(info: os.stat_result, expected_mode: int) -> None:
+        """Validate an already-open filesystem object without following links."""
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
             raise SessionStoreError("Route session path is not a user-owned regular file.")
         if stat.S_IMODE(info.st_mode) != expected_mode:
             raise SessionStoreError("Route session file must have mode 0600.")
 
+    @staticmethod
+    def _validate_optional_regular(path: Path, expected_mode: int) -> None:
+        """Validate an existing target while rejecting dangling symlinks."""
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            return
+        except OSError as error:
+            raise SessionStoreError("Route session path is not safe to replace.") from error
+        if not stat.S_ISREG(info.st_mode):
+            raise SessionStoreError("Route session path is not a user-owned regular file.")
+        SessionStore._validate_stat(info, expected_mode)
 
-def _safe_text(value: Any) -> bool:
-    """Check a bounded non-empty string without exposing its contents."""
-    return isinstance(value, str) and 0 < len(value) <= 512 and "\x00" not in value
 
-
-def _safe_name(value: Any, prefix: str) -> bool:
-    """Check a generated name against the adapter-owned namespace."""
+def _safe_generated_name(value: Any) -> bool:
+    """Validate the bounded adapter-owned sink namespace."""
     return (
-        _safe_text(value)
-        and value.startswith(prefix)
-        and all(character.isalnum() or character in "._-" for character in value)
+        isinstance(value, str)
+        and len(value) <= 128
+        and re.fullmatch(r"dual_jbl_sound_[A-Za-z0-9._-]+", value) is not None
+    )
+
+
+def _safe_destination(value: Any) -> bool:
+    """Validate one non-virtual runtime identity for private state."""
+    return (
+        isinstance(value, str)
+        and re.fullmatch(r"[A-Za-z0-9._-]+", value) is not None
+        and not value.startswith("dual_jbl_sound_")
     )

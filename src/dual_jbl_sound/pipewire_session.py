@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from dual_jbl_sound.domain import RouteHandle, RouteStatus
 from dual_jbl_sound.ports import AudioAdapterError, RouteRuntimeState
 
@@ -22,9 +24,9 @@ class PipeWireSessionMixin:
     def inspect_route_state(self, state: RouteRuntimeState) -> RouteStatus:
         """Observe a stored route without adopting or mutating it."""
         self._validate_runtime_state(state)
-        modules = self._matching_module_rows(
-            self._module_rows(), state.sink_name, state.destinations
-        )
+        rows = self._module_rows()
+        modules = self._matching_module_rows(rows, state.sink_name, state.destinations)
+        named_modules = self._module_rows_with_sink_name(rows, state.sink_name)
         outputs = self.discover_outputs()
         output_ids = {output.identity for output in outputs}
         has_sink = state.sink_name in output_ids
@@ -36,7 +38,7 @@ class PipeWireSessionMixin:
             and has_destinations
         ):
             return RouteStatus.ACTIVE
-        if not modules and not has_sink:
+        if not modules and not named_modules and not has_sink:
             return RouteStatus.STOPPED
         return RouteStatus.FAILED
 
@@ -51,8 +53,6 @@ class PipeWireSessionMixin:
         module_id = modules[0][0]
         if state.module_id is not None and module_id != state.module_id:
             raise AudioAdapterError("Could not restore route: module ownership changed.")
-        if not self._sink_exists(state.sink_name):
-            raise AudioAdapterError("Could not restore route: owned virtual sink is absent.")
         from dual_jbl_sound.pipewire_routes import _OwnedRoute
 
         handle = RouteHandle(state.handle)
@@ -66,15 +66,32 @@ class PipeWireSessionMixin:
 
     def _validate_runtime_state(self, state: RouteRuntimeState) -> None:
         """Reject malformed or unsafe stored state before any lifecycle command."""
-        if not state.handle or len(state.handle) > 256:
+        expected_handle = (
+            r"pending_[0-9a-f]{16}"
+            if state.module_id is None
+            else r"dual_jbl_sound_route_[0-9a-f]{16}"
+        )
+        if not isinstance(state.handle, str) or not re.fullmatch(expected_handle, state.handle):
             raise AudioAdapterError("Could not restore route: stored handle is invalid.")
-        if not self._IDENTITY_PATTERN.fullmatch(state.sink_name):
+        if (
+            not isinstance(state.sink_name, str)
+            or len(state.sink_name) > 128
+            or re.fullmatch(r"dual_jbl_sound_[A-Za-z0-9._-]+", state.sink_name) is None
+        ):
             raise AudioAdapterError("Could not restore route: stored sink name is invalid.")
-        if not state.sink_name.startswith(self._ROUTE_PREFIX):
-            raise AudioAdapterError("Could not restore route: stored sink is not owned.")
-        if len(state.destinations) != 2 or len(set(state.destinations)) != 2:
+        if (
+            not isinstance(state.destinations, tuple)
+            or len(state.destinations) != 2
+            or any(
+                not isinstance(destination, str)
+                or re.fullmatch(r"[A-Za-z0-9._-]+", destination) is None
+                or destination.startswith(self._ROUTE_PREFIX)
+                for destination in state.destinations
+            )
+            or len(set(state.destinations)) != 2
+        ):
             raise AudioAdapterError("Could not restore route: stored destinations are invalid.")
         if state.module_id is not None and (
-            type(state.module_id) is not int or state.module_id < 0
+            type(state.module_id) is not int or not 0 <= state.module_id <= 2**32 - 1
         ):
             raise AudioAdapterError("Could not restore route: stored module ID is invalid.")

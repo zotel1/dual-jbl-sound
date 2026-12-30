@@ -118,8 +118,9 @@ and other sensitive identifiers are intentionally omitted.
   idempotent when no record exists or when both owned resources are absent.
 - State is temporary under `$XDG_RUNTIME_DIR/dual-jbl-sound/`; there is no
   public `/tmp` fallback, HOME config migration, or reboot persistence.
-- State directory/file/lock permissions, symlink rejection, schema validation,
-  atomic replacement, and non-blocking local locking are covered by tests.
+- State directory/file/lock permissions, runtime-root and dangling-symlink
+  rejection, schema/ownership validation, atomic replacement, and non-blocking
+  locking on a stable inode are covered by tests.
 - `lr`, GUI/API, volume, latency, and daemon/service work remain out of scope.
 
 F01-004 is pending review. A later F01-005 may implement L/R after owner review.
@@ -144,7 +145,7 @@ F10 is implemented by this handoff.
   `.venv/bin/ruff check .` passed.
 - F01-003: `.venv/bin/python -m pytest -q` passed with 78 tests, and
   `.venv/bin/ruff check .` passed.
-- F01-004: `.venv/bin/python -m pytest -q` passed with 93 tests, and
+- F01-004: `.venv/bin/python -m pytest -q` passed with 106 tests, and
   `.venv/bin/ruff check .` passed. `git diff --check` passed.
 - `git diff --check` passed. No new dependency or system change is part of the
   task.

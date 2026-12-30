@@ -109,8 +109,8 @@ after materialization before a handle is returned.
 
 CLI lifecycle state is temporary and user-local under
 `$XDG_RUNTIME_DIR/dual-jbl-sound/`. It uses a 0700 directory, 0600 atomic JSON
-record, and a non-blocking `fcntl.flock` held across the full lifecycle
-operation. The record contains only ownership data required to revalidate the
+record, and a non-blocking `fcntl.flock` on a stable lock inode held across the
+full lifecycle operation. The record contains only ownership data required to revalidate the
 generated sink and exact destinations between processes. The legacy HOME
 `ConfigStore` is not route activity evidence, there is no public `/tmp` fallback,
 and the same-UID process boundary is explicitly limited rather than treated as

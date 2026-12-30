@@ -17,7 +17,11 @@ def _record(phase: str = "active") -> RouteSessionRecord:
     return RouteSessionRecord(
         phase=phase,
         sink_name="dual_jbl_sound_test",
-        handle="dual_jbl_sound_route_test",
+        handle=(
+            "pending_0123456789abcdef"
+            if phase == "pending"
+            else "dual_jbl_sound_route_0123456789abcdef"
+        ),
         destinations=("one", "two"),
         module_id=41 if phase == "active" else None,
     )
@@ -44,6 +48,31 @@ def test_store_requires_xdg_runtime_without_fallback(monkeypatch, tmp_path: Path
     assert not (tmp_path / "dual-jbl-sound").exists()
 
 
+def test_store_rejects_relative_symlinked_or_permissive_runtime_root(
+    monkeypatch, tmp_path: Path
+):
+    """Require an existing absolute, real, user-only XDG runtime directory."""
+    monkeypatch.setenv("XDG_RUNTIME_DIR", "relative")
+    with pytest.raises(SessionStoreError, match="absolute"):
+        SessionStore()
+
+    root = tmp_path / "runtime-root"
+    root.mkdir(mode=0o700)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(root))
+    assert SessionStore().base_dir == root / "dual-jbl-sound"
+
+    root.chmod(0o755)
+    with pytest.raises(SessionStoreError, match="0700"):
+        SessionStore()
+
+    root.chmod(0o700)
+    link = tmp_path / "runtime-link"
+    link.symlink_to(root, target_is_directory=True)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(link))
+    with pytest.raises(SessionStoreError, match="directory"):
+        SessionStore()
+
+
 def test_store_rejects_corrupt_json_and_symlinks(tmp_path: Path):
     """Never follow or silently replace an unsafe route record."""
     store = SessionStore(tmp_path / "runtime")
@@ -61,6 +90,11 @@ def test_store_rejects_corrupt_json_and_symlinks(tmp_path: Path):
     with pytest.raises(SessionStoreError, match="regular file"):
         store.load()
 
+    store.record_path.unlink()
+    store.record_path.symlink_to(tmp_path / "missing.json")
+    with pytest.raises(SessionStoreError, match="safe regular file"):
+        store.load()
+
 
 def test_store_rejects_permissive_directory_and_record_modes(tmp_path: Path):
     """Require user-only permissions on directory and record."""
@@ -72,8 +106,29 @@ def test_store_rejects_permissive_directory_and_record_modes(tmp_path: Path):
         store.load()
 
 
-def test_lock_is_non_blocking_and_not_persisted_as_active_state(tmp_path: Path):
-    """Reject a concurrent operation without leaving a lock marker afterward."""
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"phase": "active", "module_id": None},
+        {"phase": "pending", "module_id": 41},
+        {"destinations": ["one", "one"]},
+        {"destinations": ["unsafe:name", "two"]},
+        {"sink_name": "dual_jbl_sound_"},
+        {"handle": "arbitrary"},
+        {"module_id": True},
+    ],
+)
+def test_record_rejects_incoherent_or_unsafe_schema(changes):
+    """Reject forged phase, ownership, identity, and numeric fields."""
+    data = _record().to_dict()
+    data.update(changes)
+
+    with pytest.raises(SessionStoreError):
+        RouteSessionRecord.from_dict(data)
+
+
+def test_lock_inode_is_stable_and_non_blocking(tmp_path: Path):
+    """Reject contention while retaining one stable lock inode across releases."""
     first = SessionStore(tmp_path / "runtime")
     second = SessionStore(tmp_path / "runtime")
 
@@ -82,5 +137,12 @@ def test_lock_is_non_blocking_and_not_persisted_as_active_state(tmp_path: Path):
             with second.locked():
                 pass
         assert (first.base_dir / ".lock").exists()
+        inode = (first.base_dir / ".lock").stat().st_ino
 
-    assert not (first.base_dir / ".lock").exists()
+    with second.locked():
+        assert (second.base_dir / ".lock").stat().st_ino == inode
+
+    (first.base_dir / ".lock").chmod(0o644)
+    with pytest.raises(SessionStoreError, match="0600"):
+        with first.locked():
+            pass

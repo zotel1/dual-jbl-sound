@@ -20,8 +20,9 @@ synchronization, and JBL compatibility remain open.
 - It does not implement volume or latency control, AirPlay, a REST/WebSocket
   API, or a web/PWA interface.
 - CI runs Ruff and pytest on Python 3.11. Its development tools are installed
-  from the pinned `requirements-dev.txt` file; the latest known F00-002 CI was
-  green.
+  from the pinned `requirements-dev.txt` file. PR #16 (feature→dev) and PR #17
+  (dev→main) were verified with green push CI on the integrated trees at
+  `1dfa3a4` and `bbf58d4`.
 
 ## DJ-F00-003 evidence
 

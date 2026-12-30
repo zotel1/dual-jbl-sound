@@ -2,7 +2,7 @@
 
 ## F00 — Audit and foundation
 
-**Status:** integrated; closure pending owner approval.
+**Status:** integrated and closed.
 
 - Audit the host and repository without making compatibility claims beyond the
   evidence.

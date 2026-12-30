@@ -117,7 +117,7 @@ validation was performed.
 Dot executed `AudioEngineService(PipeWireAudioAdapter()).discover_outputs()`
 in the authorized Debian user session in read-only mode. It discovered two
 outputs with distinct identities: a safe local label (`Audio output 1`) at
-`s16le 2ch 48000Hz` without a Bluetooth profile, and `WH-CH520` at
+`s32le 2ch 48000Hz` without a Bluetooth profile, and `WH-CH520` at
 `s16le 2ch 48000Hz` with `device.api=bluez5` and
 `api.bluez5.profile=a2dp-sink`. The G435 was not connected at that moment.
 

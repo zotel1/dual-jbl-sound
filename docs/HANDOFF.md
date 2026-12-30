@@ -61,7 +61,7 @@ configuration were touched.
 
 Dot ran `AudioEngineService(PipeWireAudioAdapter()).discover_outputs()` in the
 Debian user session. It found two distinct outputs: a safe local `Audio output
-1` label at `s16le 2ch 48000Hz` without a Bluetooth profile, and `WH-CH520` at
+1` label at `s32le 2ch 48000Hz` without a Bluetooth profile, and `WH-CH520` at
 `s16le 2ch 48000Hz` with `bluez5` and `a2dp-sink` metadata. The G435 was not
 connected during that observation.
 

@@ -58,3 +58,19 @@ an active route.
 `mono` means the same source is assigned to both outputs and `lr` means left/right
 distribution. Downmixing and sample mixing are not part of F01-001; volume and
 latency policies belong to F02.
+
+## D-010 — Use pactl JSON for read-only discovery
+
+The first infrastructure adapter uses only `pactl -f json list sinks` through a
+user-session command runner with a positive bounded timeout and no shell. Sink
+`name` is the adapter-resolved opaque identity; numeric `index` values are
+ignored.
+
+## D-011 — Keep discovery metadata allowlisted and profile-neutral
+
+Discovery exposes only state, sample specification, driver, `device.api`, and
+selected BlueZ profile/codec values. It includes A2DP, HFP, local, and other
+outputs without filtering by manufacturer or assuming Bluetooth implies A2DP.
+Missing descriptions use a local label, and command/JSON/shape/identity errors
+fail explicitly as `AudioAdapterError`; routing lifecycle methods remain
+unimplemented until a later work unit.

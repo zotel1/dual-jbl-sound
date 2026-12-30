@@ -2,9 +2,10 @@
 
 ## Purpose
 
-This handoff records the transition from integrated F00 foundation work to
-DJ-F01-001. The current branch is limited to pure domain/application contracts,
-fake-adapter tests, and status documentation; it does not implement PipeWire.
+This handoff records the transition from integrated F01-001 contracts to
+DJ-F01-002. The current branch adds only read-only PipeWire/PulseAudio sink
+discovery through `pactl` and hermetic adapter tests; it does not implement
+routing or touch hardware.
 
 ## Completed in F00
 
@@ -26,7 +27,7 @@ fake-adapter tests, and status documentation; it does not implement PipeWire.
 - Changed CI to install the exact versions already pinned in
   `requirements-dev.txt`.
 
-## DJ-F01-001 contract
+## DJ-F01-001 contract (integrated)
 
 - `AudioOutput` carries an opaque runtime identity, display name, and metadata.
 - `RouteRequest` requires exactly two distinct outputs and supports `mono` and
@@ -36,8 +37,25 @@ fake-adapter tests, and status documentation; it does not implement PipeWire.
 - `AudioEngineService` resolves and validates targets before starting and wraps
   adapter lifecycle failures without simulating success.
 
-The contract is pending review. Real PipeWire integration and hardware evidence
-are future work.
+The contract is integrated. Real routing and hardware evidence remain future
+work.
+
+
+## DJ-F01-002 discovery adapter
+
+- Uses only `pactl -f json list sinks` through an injected, timeout-bounded
+  runner with `shell=False`.
+- Maps sink names to opaque runtime identities and descriptions to safe display
+  names; numeric sink indices are ignored.
+- Keeps only an explicit metadata allowlist and includes A2DP, HFP, local, and
+  other sink profiles without manufacturer assumptions.
+- Fails explicitly for command, timeout, JSON, shape, missing-identity, and
+  duplicate-identity errors. A successful empty list is valid.
+- Route start, status, and stop remain unimplemented and fail with
+  `AudioAdapterError`.
+
+F01-002 is pending review. No physical devices, playback, routing, or system
+configuration were touched.
 
 ## F10 boundary
 
@@ -55,6 +73,8 @@ F10 is implemented by this handoff.
 - F00 integrated baseline: 13 tests and Ruff passed in the refreshed `.venv`.
 - F01-001: `.venv/bin/python -m pytest -q` passed with 30 tests, and
   `.venv/bin/ruff check .` passed.
+- F01-002: `.venv/bin/python -m pytest -q` passed with 43 tests, and
+  `.venv/bin/ruff check .` passed.
 - `git diff --check` passed. No new dependency or system change is part of the
   task.
 - The physical JBL devices were not available, so their compatibility remains
@@ -62,6 +82,6 @@ F10 is implemented by this handoff.
 
 ## Owner next action
 
-Review this closure branch and its evidence. If approved, Cristian performs the
-push, pull request, review, and merge into `dev`. F01 must not start as part of
-this handoff.
+Review this F01-002 branch and its evidence. If approved, Cristian performs
+the push, pull request, review, and merge into `dev`. The next work unit may
+implement routing only after this adapter contract is accepted.

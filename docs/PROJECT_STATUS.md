@@ -2,18 +2,19 @@
 
 ## Current phase
 
-**F01-001 — Domain and application contract: pending review.** F00-001 through
-F00-004 are integrated in `dev`. This task defines pure route contracts and
-fake-adapter tests; it does not implement PipeWire routing or mark the motor as
-functional.
+**F01-002 — PipeWire discovery adapter: pending review.** F00-001 through
+F00-004 and F01-001 are integrated in `dev`. This task adds read-only sink
+discovery through `pactl -f json list sinks`; it does not implement routing or
+mark the motor as functional.
 
 ## Verified repository state
 
 - F00-004 is integrated in `dev` at `4045556` and in `main` at `57a1e62`; the F00-002 foundation commit is `23e987d`.
 - The MVP lists sinks through `pactl`, validates target selection, and
   persists local configuration.
-- The application now contains pure domain/application contracts for route
-  planning and lifecycle delegation, but no real dual-output audio engine.
+- The application now contains pure domain/application contracts and a
+  read-only PipeWire/PulseAudio discovery adapter, but no dual-output audio
+  engine.
 - It still does not implement PipeWire routing, volume or latency control,
   AirPlay, a REST/WebSocket API, or a web/PWA interface.
 - CI runs Ruff and pytest on Python 3.11. Its development tools are installed
@@ -93,4 +94,20 @@ Fakes verify calls and failures without subprocesses, D-Bus, PipeWire, BlueZ, or
 hardware. A route is not considered active because configuration was saved.
 
 F00 local verification on the integrated baseline was 13 tests and Ruff passing.
-The F01-001 verification results are recorded in the handoff after execution.
+F01-001 verification was 30 tests with Ruff passing; F01-002 verification is 43
+full-suite tests with Ruff passing, recorded in the handoff.
+
+## DJ-F01-002 scope
+
+`PipeWireAudioAdapter` executes only the fixed user-session command
+`pactl -f json list sinks` with a positive bounded timeout, injected runner, no
+shell, and no routing side effects. It maps the runtime sink `name` to opaque
+output identity, uses a safe local label when `description` is missing or
+`(null)`, and retains only the allowlisted state, sample, driver, and selected
+Bluetooth profile/codec metadata. It does not filter out HFP or local outputs.
+
+Command failures, timeouts, unavailable executables, invalid JSON, malformed
+sink structures, missing identities, and duplicate identities are typed
+`AudioAdapterError` failures. A valid empty list is successful discovery.
+Start, status, and stop remain explicitly unimplemented; no routing or hardware
+validation was performed.

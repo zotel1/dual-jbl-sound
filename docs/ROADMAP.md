@@ -1,57 +1,86 @@
 # Roadmap
 
-## Phase 0 — Foundation
+## F00 — Audit and foundation
 
-**Status:** current task.
+**Status:** closure pending owner review.
 
-- Establish repository rules and documentation.
-- Define requirements, architecture, security, testing, and Git workflow.
-- Keep the existing MVP behavior unchanged.
+- Audit the host and repository without making compatibility claims beyond the
+  evidence.
+- Establish requirements, architecture, security, testing, and Git workflow.
+- Record verified Bluetooth transport evidence and its limitations.
 
-**Acceptance:** documentation is committed on the feature branch; tests and
-Ruff run or their environment blocker is recorded.
+**Acceptance:** the repository state, evidence, observed-versus-inferred
+claims, and pending validation are documented; tests and Ruff run or their
+environment blocker is recorded.
 
-## Phase 1 — Audio domain and application boundary
+## F01 — Dual audio engine
 
 - Define device, route, volume, latency, and lifecycle models.
-- Introduce adapter protocols and an application service.
-- Move validation out of CLI-specific code.
+- Introduce domain and application boundaries with adapter protocols.
+- Implement the PipeWire adapter and first dual-output routing behavior.
 
-**Acceptance:** unit tests cover valid routes, ambiguous devices, missing
-devices, duplicate targets, and lifecycle error states.
+**Acceptance:** unit tests cover valid routes, ambiguous or missing devices,
+duplicate targets, lifecycle failures, and adapter error mapping; an explicitly
+prepared integration session verifies route creation and teardown.
 
-## Phase 2 — PipeWire integration
+## F02 — Latency and volume
 
-- Discover real sinks through an adapter.
-- Implement a first `combine-stream` route.
-- Add status, stop, timeout, and recovery handling.
+- Implement per-output volume control.
+- Represent latency offsets and calibration data.
+- Measure output timing with authorized physical devices.
 
-**Acceptance:** an integration session creates and removes a route using two
-real A2DP sinks; no physical compatibility claim is made before the test.
+**Acceptance:** independent volume changes and repeatable latency measurements
+are observable per output. Synchronization is not claimed without physical
+evidence.
 
-## Phase 3 — Volume and latency control
+## F03 — AirPlay
 
-- Implement per-output volume.
-- Add latency offsets and calibration data models.
-- Measure output timing with the reference devices.
-
-**Acceptance:** independent volume changes are observable per sink and latency
-measurements are recorded with repeatable test conditions.
-
-## Phase 4 — AirPlay receiver
-
-- Integrate Shairport Sync behind an adapter.
-- Run it as a user-session service.
-- Feed its stream into the routing engine.
+- Integrate Shairport Sync or an equivalent receiver behind an adapter.
+- Run it as a user-session service and feed its stream to the routing engine.
 
 **Acceptance:** an iPhone discovers the receiver and audio reaches both outputs
 on a local network without Internet access.
 
-## Phase 5 — Local API and web UI
+## F04 — Bluetooth audio input
+
+Evaluate Bluetooth input as a separate capability. Document supported profiles,
+constraints, and security boundaries before implementation.
+
+## F05 — Local REST/WebSocket API
 
 - Expose typed local application use cases.
-- Add status, output selection, volume, latency, and lifecycle views.
+- Add status, output selection, volume, latency, and lifecycle endpoints.
 - Add authentication before any non-local binding is supported.
 
-**Acceptance:** Safari can control the local application without shell access,
-and API tests cover authorization and invalid input.
+## F06 — Web/PWA
+
+Provide a browser interface over the local API for status, output selection,
+volume, latency, and lifecycle controls.
+
+## F07 — Offline, QR, and local network
+
+Support authorized local-network onboarding and offline operation, including
+QR-based setup where its security and lifecycle are specified.
+
+## F08 — Automatic calibration
+
+Add an evidence-based calibration flow only after latency models, measurement
+conditions, and device-specific limitations are defined.
+
+## F09 — Secure online deployment evaluation
+
+Evaluate online deployment only if Cristian explicitly authorizes it. It is
+not a requirement to expose the control surface publicly or to add Internet
+dependencies to local operation.
+
+## F10 — Linux packaging and distribution
+
+- Package an executable named `dual-jbl-sound`.
+- Provide a Debian/Ubuntu `.deb` installer.
+- Include an icon and `.desktop` launcher available to the local desktop panel.
+- Test installation, upgrade, uninstallation, and offline use without manually
+  invoking Python.
+- Evaluate PyInstaller or another suitable packager when this phase begins.
+- Document PipeWire, WirePlumber, and BlueZ system dependencies.
+
+F10 is not implemented during F00 closure.

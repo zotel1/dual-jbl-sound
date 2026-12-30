@@ -1,0 +1,41 @@
+# Decisions
+
+## D-001 — Keep the core manufacturer-agnostic
+
+JBL Charge 3 and JBL Go 3 remain reference validation devices, not domain
+assumptions. Device discovery and routing must use runtime capabilities and
+stable properties rather than brand-specific names.
+
+## D-002 — Record DJ-F00-003 as transport evidence, not compatibility proof
+
+The Logitech G435 and Sony WH-CH520 were authorized substitutes because the JBL
+devices were unavailable. BlueZ 5.84-1 enabled simultaneous A2DP transport for
+those substitutes on the tested host, but the result does not establish JBL
+compatibility, physical audibility, synchronization, latency compensation, or
+application-level dual routing.
+
+## D-003 — Do not hard-code runtime sink indices
+
+PipeWire sink indices are ephemeral. Future routing code must resolve outputs
+through validated runtime identity and capability data, then handle reconnects
+and disappearance explicitly.
+
+## D-004 — Keep the BlueZ update host-local and temporary in scope
+
+BlueZ 5.84-1 was installed only on the validated host after simulation and
+rollback checks, with no testing repositories or unrelated audio packages. It
+is a historical Debian package rather than a general deployment recommendation.
+Future machines require their own compatibility and package-source review.
+
+## D-005 — Pin CI tools through the development requirements file
+
+CI installs `requirements-dev.txt` instead of separately requesting unpinned
+pytest and Ruff versions. This keeps local and CI quality gates on the same
+versions without changing functional code or dependency versions.
+
+## D-006 — Defer implementation phases
+
+F00 closure does not implement the dual audio engine or any later phase. F01
+must first establish domain/application contracts, a PipeWire adapter, and
+routing behavior with tests before latency, AirPlay, API, UI, offline, or
+packaging work proceeds.

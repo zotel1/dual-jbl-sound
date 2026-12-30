@@ -2,10 +2,10 @@
 
 ## Current phase
 
-**F01-004 — CLI route lifecycle: pending review.** F00-001 through F00-004 and
-F01-001 through F01-003 are integrated in `dev`. This task adds a local CLI
-session record around the verified mono route; it does not add LR, volume,
-latency, persistence across reboot, audibility, or synchronization claims.
+**F01-005 — L/R split route: pending review.** F00-001 through F00-004 and
+F01-001 through F01-004 are integrated in `dev`. This task adds a fake-verifiable
+L/R module graph; it does not add physical isolation proof, volume, latency,
+persistence across reboot, audibility, or synchronization claims.
 
 ## Verified repository state
 
@@ -137,9 +137,11 @@ owned module and virtual sink, and returns an in-memory opaque handle.
 destinations. `stop_route` unloads only a module whose ownership and exact
 arguments match the in-memory record, verifies cleanup, and supports idempotent
 known stops. Cleanup refuses ambiguous generated sinks and uses bounded polling;
-module listings accept the supported three- and four-column `pactl` forms. `lr`
-remains explicitly unsupported. F02 latency/volume policy and physical routing
-validation remain out of scope.
+module listings accept the supported three- and four-column `pactl` forms. The
+L/R route uses a stereo null sink and two fixed-target mono loopbacks with
+explicit channel properties. Recovery derives the canonical three-module plan
+and refuses altered or ambiguous resources. F02 latency/volume policy and
+physical routing validation remain out of scope.
 
 Hermetic tests cover the lifecycle and error paths. Dot also completed one
 authorized live validation on Debian with PipeWire 1.4.2 and BlueZ 5.84 using
@@ -165,8 +167,37 @@ synchronization.
 
 The CLI now uses `PipeWireAudioAdapter`, `AudioEngineService`, and a private
 session manager for `list-sinks`, `start`, `status`, and `stop`. `mono` accepts
-two exact-or-unique-substring display-name queries. `lr` fails before discovery
-or mutation because L/R remains F01-005 scope.
+two exact-or-unique-substring display-name queries. `lr` uses the F01-005 graph
+described below.
+
+## DJ-F01-005 L/R split route
+
+The CLI accepts `start --mode lr --a <left> --b <right>` and keeps the legacy
+`--left/--right` pair. The adapter uses PipeWire 1.4.2's documented `channel_map`, explicit
+`source`/`sink`, no-move, and `remix` options plus per-stream channel
+properties. Hermetic tests cover exact arguments, fixed targets,
+cross-process session state, rollback, partial cleanup, and default-sink
+protection. No real route, playback, hardware, or system configuration was
+used for this task. ACTIVE additionally requires exact loopback owner module
+IDs and matching sink-input/source-output targets; it is still structural
+observation, not proof of physical channel isolation or audibility. Dot
+separately validated FL/FR separation and safe destination disappearance in an
+isolated virtual-only session, not Bluetooth or physical devices.
+The measured virtual run reported approximately A=999.39/2.50 and
+B=1.25/999.40 for the two channel magnitudes, under the experimental 3%
+leakage threshold. A second run removed destination A, observed FAILED, then
+stopped cleanly without redirecting B or changing the private default.
+The isolated CLI sequence also passed LR start, ACTIVE status, duplicate-start
+rejection, clean stop, and final STOPPED status with no residual record or
+modules.
+
+Dot additionally validated the LR CLI with the two authorized A2DP substitutes
+on Debian/PipeWire/BlueZ. A 12-second non-musical stereo stream with 440 Hz on
+L and 880 Hz on R kept the virtual sink and both destinations RUNNING; both
+loopbacks targeted their intended sinks and `paplay` exited 0. Stop removed
+the record, virtual sink, and three modules while preserving the default sink.
+This remains software/transport evidence only: physical audibility,
+synchronization, and JBL compatibility are not established.
 
 The session record lives under `$XDG_RUNTIME_DIR/dual-jbl-sound/`, requires a
 user-owned 0700 directory and 0600 record/lock files, uses a non-blocking

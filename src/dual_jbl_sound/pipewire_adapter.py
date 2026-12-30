@@ -9,6 +9,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Protocol
 
 from dual_jbl_sound.domain import AudioOutput
+from dual_jbl_sound.pipewire_lr import PipeWireLRRouteMixin
 from dual_jbl_sound.pipewire_routes import PipeWireRouteLifecycleMixin
 from dual_jbl_sound.pipewire_session import PipeWireSessionMixin
 from dual_jbl_sound.ports import AudioAdapterError
@@ -30,7 +31,9 @@ class CommandRunner(Protocol):
         """Run a fixed command and return its completed process result."""
 
 
-class PipeWireAudioAdapter(PipeWireRouteLifecycleMixin, PipeWireSessionMixin):
+class PipeWireAudioAdapter(
+    PipeWireLRRouteMixin, PipeWireRouteLifecycleMixin, PipeWireSessionMixin
+):
     """Discover sinks and own temporary mono combine-sink routes."""
 
     _COMMAND = ("pactl", "-f", "json", "list", "sinks")
@@ -64,6 +67,7 @@ class PipeWireAudioAdapter(PipeWireRouteLifecycleMixin, PipeWireSessionMixin):
             poll_attempts,
             poll_interval_seconds,
         )
+        self._initialize_lr_routes()
 
     def discover_outputs(self) -> tuple[AudioOutput, ...]:
         """Return sanitized sink outputs or a typed actionable discovery error."""

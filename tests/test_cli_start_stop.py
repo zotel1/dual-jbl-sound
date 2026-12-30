@@ -16,12 +16,15 @@ def test_start_mono_delegates_to_real_session_manager(MockManager):
 
 
 @patch("dual_jbl_sound.cli._manager")
-def test_start_lr_fails_before_manager_side_effects(MockManager, capsys):
-    """Reject LR explicitly before constructing or mutating a route session."""
-    assert main(["start", "--mode", "lr", "--left", "L", "--right", "R"]) == 1
+def test_start_lr_delegates_to_real_session_manager(MockManager, capsys):
+    """Pass L/R queries to the lifecycle manager and report the selected mode."""
+    MockManager.return_value.start.return_value.sink_name = "dual_jbl_sound_lr_test"
 
-    MockManager.assert_not_called()
-    assert "not implemented" in capsys.readouterr().err
+    assert main(["start", "--mode", "lr", "--a", "L", "--b", "R"]) == 0
+
+    MockManager.return_value.start.assert_called_once()
+    assert MockManager.return_value.start.call_args.args[1:] == ("L", "R")
+    assert "Route active: lr" in capsys.readouterr().out
 
 
 @patch("dual_jbl_sound.cli._manager")

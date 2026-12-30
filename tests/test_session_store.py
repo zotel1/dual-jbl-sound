@@ -7,6 +7,7 @@ import pytest
 from dual_jbl_sound.session_store import (
     RouteSessionRecord,
     SessionLockBusy,
+    SessionResource,
     SessionStore,
     SessionStoreError,
 )
@@ -36,6 +37,29 @@ def test_store_roundtrip_is_atomic_and_private(tmp_path: Path):
     assert store.load() == _record()
     assert store.base_dir.stat().st_mode & 0o777 == 0o700
     assert store.record_path.stat().st_mode & 0o777 == 0o600
+
+
+def test_store_rejects_mixed_mono_and_lr_state():
+    """Reject resources on mono records and a module ID on L/R records."""
+    resource = SessionResource(41, "module-loopback", "source=one sink=two")
+    with pytest.raises(SessionStoreError, match="Mono route"):
+        RouteSessionRecord(
+            phase="active",
+            sink_name="dual_jbl_sound_test",
+            handle="dual_jbl_sound_route_0123456789abcdef",
+            destinations=("one", "two"),
+            module_id=41,
+            resources=(resource,),
+        )
+    with pytest.raises(SessionStoreError, match="L/R route"):
+        RouteSessionRecord(
+            phase="active",
+            sink_name="dual_jbl_sound_lr_test",
+            handle="dual_jbl_sound_route_0123456789abcdef",
+            destinations=("one", "two"),
+            module_id=41,
+            mode="lr",
+        )
 
 
 def test_store_requires_xdg_runtime_without_fallback(monkeypatch, tmp_path: Path):

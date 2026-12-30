@@ -11,10 +11,10 @@ latencia, recepción AirPlay desde un iPhone y una futura interfaz web local.
 ## Estado real
 
 El repositorio se encuentra en la fase F01. El MVP puede listar sinks mediante
-PipeWire/PulseAudio y crear, consultar y detener una ruta mono temporal hacia
-dos salidas A2DP mediante el CLI. El estado activo se guarda únicamente en
+PipeWire/PulseAudio y crear, consultar y detener rutas mono o L/R temporales
+hacia dos salidas mediante el CLI. El estado activo se guarda únicamente en
 `$XDG_RUNTIME_DIR` para permitir start/status/stop en procesos separados.
-Todavía no implementa L/R, control de volumen o latencia, receptor AirPlay ni
+Todavía no implementa control de volumen o latencia, receptor AirPlay ni
 interfaz web.
 
 La compatibilidad Bluetooth, AirPlay y la sincronización física están pendientes
@@ -46,12 +46,14 @@ Uso local del CLI:
 ```bash
 python -m dual_jbl_sound list-sinks
 python -m dual_jbl_sound start --mode mono --a "Salida A" --b "Salida B"
+python -m dual_jbl_sound start --mode lr --a "Salida izquierda" --b "Salida derecha"
 python -m dual_jbl_sound status
 python -m dual_jbl_sound stop
 ```
 
-`lr` permanece explícitamente no implementado. La ruta temporal no persiste
-después de reiniciar y su estado no se guarda en HOME ni en el repositorio.
+La ruta temporal no persiste después de reiniciar y su estado no se guarda en
+HOME ni en el repositorio. L/R aún requiere validación física/virtual de
+aislamiento de canales; no implica sincronización ni audibilidad.
 
 La arquitectura, los requisitos, la estrategia de pruebas y el flujo de Git
 están documentados en `docs/`.

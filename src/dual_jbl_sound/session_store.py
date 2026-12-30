@@ -24,6 +24,44 @@ class SessionLockBusy(SessionStoreError):
 
 
 @dataclass(frozen=True)
+class SessionResource:
+    """Persist one exact module identity and argument string for recovery."""
+
+    module_id: int
+    module_name: str
+    arguments: str
+
+    def __post_init__(self) -> None:
+        """Validate resource data without interpreting external command output."""
+        if type(self.module_id) is not int or not 0 <= self.module_id <= 2**32 - 1:
+            raise SessionStoreError("Route session resource module ID is invalid.")
+        if (
+            not isinstance(self.module_name, str)
+            or not re.fullmatch(r"module-[a-z0-9-]+", self.module_name)
+            or not isinstance(self.arguments, str)
+            or not self.arguments
+            or len(self.arguments) > 2048
+            or any(character in self.arguments for character in "\r\n\x00")
+        ):
+            raise SessionStoreError("Route session resource is invalid.")
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize one validated module resource."""
+        return {
+            "module_id": self.module_id,
+            "module_name": self.module_name,
+            "arguments": self.arguments,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Any) -> SessionResource:
+        """Parse one untrusted resource object."""
+        if not isinstance(data, dict):
+            raise SessionStoreError("Route session resource must be an object.")
+        return cls(data.get("module_id"), data.get("module_name"), data.get("arguments"))
+
+
+@dataclass(frozen=True)
 class RouteSessionRecord:
     """Represent the minimal private state needed to recover one route."""
 
@@ -33,6 +71,8 @@ class RouteSessionRecord:
     destinations: tuple[str, str]
     module_id: int | None = None
     schema_version: int = 1
+    mode: str = "mono"
+    resources: tuple[SessionResource, ...] = ()
 
     def __post_init__(self) -> None:
         """Validate state fields before they can be written or restored."""
@@ -41,6 +81,11 @@ class RouteSessionRecord:
             raise SessionStoreError("Route session schema or phase is invalid.")
         if not isinstance(self.phase, str) or self.phase not in {"pending", "active"}:
             raise SessionStoreError("Route session schema or phase is invalid.")
+        if not isinstance(self.mode, str) or self.mode not in {"mono", "lr"}:
+            raise SessionStoreError("Route session mode is invalid.")
+        object.__setattr__(self, "resources", tuple(self.resources))
+        if any(not isinstance(resource, SessionResource) for resource in self.resources):
+            raise SessionStoreError("Route session resources are invalid.")
         if not _safe_generated_name(self.sink_name):
             raise SessionStoreError("Route session sink name is invalid.")
         expected_handle = (
@@ -58,12 +103,26 @@ class RouteSessionRecord:
             raise SessionStoreError("Route session destinations are invalid.")
         if self.phase == "pending" and self.module_id is not None:
             raise SessionStoreError("Pending route session cannot contain a module ID.")
+        if self.phase == "pending" and self.resources:
+            raise SessionStoreError("Pending route session cannot contain resources.")
+        if self.mode == "mono" and self.resources:
+            raise SessionStoreError("Mono route session cannot contain L/R resources.")
+        if self.mode == "lr" and self.module_id is not None:
+            raise SessionStoreError("L/R route session cannot contain a mono module ID.")
         if self.module_id is not None and (
             type(self.module_id) is not int or not 0 <= self.module_id <= 2**32 - 1
         ):
             raise SessionStoreError("Route session module ID is invalid.")
         if self.phase == "active" and self.module_id is None:
-            raise SessionStoreError("Active route session requires a module ID.")
+            if self.mode == "mono" or not self.resources:
+                raise SessionStoreError("Active route session requires owned resources.")
+        if self.phase == "active" and self.mode == "lr":
+            if len(self.resources) != 3 or any(
+                resource.module_id is None for resource in self.resources
+            ):
+                raise SessionStoreError("Active L/R route session requires three module resources.")
+            if len({resource.module_id for resource in self.resources}) != 3:
+                raise SessionStoreError("Active L/R route session module IDs must be distinct.")
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the validated record without adding diagnostic data."""
@@ -74,6 +133,8 @@ class RouteSessionRecord:
             "handle": self.handle,
             "destinations": list(self.destinations),
             "module_id": self.module_id,
+            "mode": self.mode,
+            "resources": [resource.to_dict() for resource in self.resources],
         }
 
     @classmethod
@@ -84,6 +145,9 @@ class RouteSessionRecord:
         destinations = data.get("destinations")
         if not isinstance(destinations, list):
             raise SessionStoreError("Route session destinations must be a list.")
+        raw_resources = data.get("resources", [])
+        if not isinstance(raw_resources, list):
+            raise SessionStoreError("Route session resources must be a list.")
         return cls(
             schema_version=data.get("schema_version"),
             phase=data.get("phase"),
@@ -91,6 +155,8 @@ class RouteSessionRecord:
             handle=data.get("handle"),
             destinations=tuple(destinations),
             module_id=data.get("module_id"),
+            mode=data.get("mode", "mono"),
+            resources=tuple(SessionResource.from_dict(item) for item in raw_resources),
         )
 
 

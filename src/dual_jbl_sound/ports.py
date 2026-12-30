@@ -17,6 +17,17 @@ class RouteRuntimeState:
     sink_name: str
     destinations: tuple[str, str]
     module_id: int | None
+    mode: str = "mono"
+    resources: tuple[RouteRuntimeResource, ...] = ()
+
+
+@dataclass(frozen=True)
+class RouteRuntimeResource:
+    """Describe one exact owned module for cross-process restoration."""
+
+    module_id: int | None
+    module_name: str
+    arguments: str
 
 
 class AudioAdapterError(RuntimeError):

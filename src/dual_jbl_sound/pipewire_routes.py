@@ -236,9 +236,17 @@ class PipeWireRouteLifecycleMixin:
         raise last_error or AudioAdapterError("Could not start route: route did not materialize.")
 
     def _module_rows(self) -> list[tuple[int, str]]:
-        """Parse only numeric module records and select the final args column."""
+        """Return combine-sink module rows from the complete module listing."""
+        return [
+            (module_id, arguments)
+            for module_id, module_name, arguments in self._all_module_rows()
+            if module_name == "module-combine-sink"
+        ]
+
+    def _all_module_rows(self) -> list[tuple[int, str, str]]:
+        """Parse numeric module records while retaining module names and arguments."""
         result = self._run_command(list(self._MODULE_COMMAND), "Could not inspect route modules")
-        rows: list[tuple[int, str]] = []
+        rows: list[tuple[int, str, str]] = []
         for raw_line in result.stdout.splitlines():
             fields = raw_line.split("\t")
             if len(fields) == 3:
@@ -249,9 +257,9 @@ class PipeWireRouteLifecycleMixin:
                 module_id, module_name, _, arguments = fields
             else:
                 continue
-            if not module_id.isdigit() or module_name != "module-combine-sink":
+            if not module_id.isdigit() or not re.fullmatch(r"module-[A-Za-z0-9_-]+", module_name):
                 continue
-            rows.append((int(module_id), arguments))
+            rows.append((int(module_id), module_name, arguments))
         return rows
 
     def _owned_module_rows(

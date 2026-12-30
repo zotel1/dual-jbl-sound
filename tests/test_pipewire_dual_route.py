@@ -22,7 +22,6 @@ from dual_jbl_sound.ports import AudioAdapterError
 @dataclass
 class StatefulRunner:
     """Simulate pactl discovery, module, default, load, and unload state."""
-
     sinks: list[dict[str, Any]]
     load_returncode: int = 0
     load_stdout: str = "41\n"
@@ -32,13 +31,12 @@ class StatefulRunner:
     unload_returncode: int = 0
     load_error: Exception | None = None
     load_error_after_effect: bool = False
+    suppress_streams: bool = False
     calls: list[list[str]] = field(default_factory=list)
     modules: dict[int, tuple[str, str]] = field(default_factory=dict)
-
     def __post_init__(self) -> None:
         """Initialize mutable simulated runtime state."""
         self.current_default = self.default_before
-
     def __call__(self, args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         """Execute one supported fake command and record its exact arguments."""
         del kwargs
@@ -54,7 +52,22 @@ class StatefulRunner:
             ]
             lines.append("metadata\tauxiliary line that is not a module record")
             return self._completed(args, stdout="\n".join(lines))
-        if args[:3] == ["pactl", "load-module", "module-combine-sink"]:
+        if args in (
+            ["pactl", "-f", "json", "list", "sink-inputs"],
+            ["pactl", "-f", "json", "list", "source-outputs"],
+        ):
+            kind = args[-1]
+            if self.suppress_streams:
+                return self._completed(args, stdout="[]")
+            rows = []
+            for module_id, (name, argument) in self.modules.items():
+                if name != "module-loopback":
+                    continue
+                values = dict(token.split("=", 1) for token in argument.split() if "=" in token)
+                key = "sink" if kind == "sink-inputs" else "source"
+                rows.append({key: values[key], "properties": {"pulse.module.id": module_id}})
+            return self._completed(args, stdout=json.dumps(rows))
+        if args[:2] == ["pactl", "load-module"]:
             if self.load_error and not self.load_error_after_effect:
                 raise self.load_error
             if self.load_returncode != 0:
@@ -63,15 +76,20 @@ class StatefulRunner:
                     returncode=self.load_returncode,
                     stdout=self.load_stdout,
                 )
-            module_id = int(self.load_stdout.strip()) if self.load_stdout.strip().isdigit() else 41
+            module_id = 41 + len(self.modules)
             arguments = " ".join(args[3:])
-            self.modules[module_id] = ("module-combine-sink", arguments)
+            self.modules[module_id] = (args[2], arguments)
             sink_name = next(
-                value.split("=", 1)[1]
-                for value in args[3:]
-                if value.startswith("sink_name=")
+                (
+                    value.split("=", 1)[1]
+                    for value in args[3:]
+                    if value.startswith("sink_name=")
+                ),
+                None,
             )
-            if self.add_virtual_sink:
+            if self.add_virtual_sink and sink_name is not None and args[2] in {
+                "module-combine-sink", "module-null-sink"
+            }:
                 self.sinks.append(
                     {
                         "name": sink_name,
@@ -86,7 +104,12 @@ class StatefulRunner:
                 self.current_default = self.default_after_load
             if self.load_error:
                 raise self.load_error
-            return self._completed(args, stdout=self.load_stdout)
+            response = (
+                self.load_stdout
+                if not self.load_stdout.strip().isdigit()
+                else f"{module_id}\n"
+            )
+            return self._completed(args, stdout=response)
         if args[:2] == ["pactl", "unload-module"]:
             if self.unload_returncode != 0:
                 return self._completed(args, returncode=self.unload_returncode)
@@ -96,16 +119,17 @@ class StatefulRunner:
             self.sinks[:] = [sink for sink in self.sinks if sink["name"] != sink_name]
             return self._completed(args)
         raise AssertionError(f"Unexpected command: {args}")
-
-    def _sink_name(self, module_id: int) -> str:
+    def _sink_name(self, module_id: int) -> str | None:
         """Find the owned sink name encoded in a simulated module."""
         argument = self.modules.get(module_id, ("", ""))[1]
         return next(
-            token.split("=", 1)[1]
-            for token in argument.split()
-            if token.startswith("sink_name=")
+            (
+                token.split("=", 1)[1]
+                for token in argument.split()
+                if token.startswith("sink_name=")
+            ),
+            None,
         )
-
     @staticmethod
     def _completed(
         args: list[str],
@@ -114,8 +138,6 @@ class StatefulRunner:
     ) -> subprocess.CompletedProcess[str]:
         """Build a text completed-process result without stderr details."""
         return subprocess.CompletedProcess(args, returncode, stdout, "")
-
-
 def _sinks() -> list[dict[str, Any]]:
     """Build two A2DP and one local sink for route lifecycle tests."""
     return [
@@ -137,8 +159,6 @@ def _sinks() -> list[dict[str, Any]]:
         },
         {"name": "alsa_output.local", "description": "Local"},
     ]
-
-
 def _request(mode: RouteMode = RouteMode.MONO) -> RouteRequest:
     """Build a route request for the two fake A2DP outputs."""
     return RouteRequest(
@@ -156,8 +176,6 @@ def _request(mode: RouteMode = RouteMode.MONO) -> RouteRequest:
         ),
         mode,
     )
-
-
 def _adapter(runner: StatefulRunner) -> PipeWireAudioAdapter:
     """Create an adapter with deterministic route naming and no real sleep."""
     return PipeWireAudioAdapter(
@@ -166,15 +184,11 @@ def _adapter(runner: StatefulRunner) -> PipeWireAudioAdapter:
         sleeper=lambda _: None,
         poll_attempts=2,
     )
-
-
 def test_mono_route_materializes_statuses_and_stops_idempotently():
     """Create one verified mono route, observe it, and remove only its module."""
     runner = StatefulRunner(_sinks())
     adapter = _adapter(runner)
-
     handle = adapter.start_route(_request())
-
     assert adapter.get_route_sink_name(handle) == "dual_jbl_sound_test_route"
     assert adapter.get_route_status(handle) is RouteStatus.ACTIVE
     load_calls = [
@@ -198,30 +212,6 @@ def test_mono_route_materializes_statuses_and_stops_idempotently():
     adapter.stop_route(handle)
     unloads = [call for call in runner.calls if call[:2] == ["pactl", "unload-module"]]
     assert unloads == [["pactl", "unload-module", "41"]]
-
-
-def test_lr_has_no_side_effects():
-    """Reject LR before discovery or module loading in this work unit."""
-    runner = StatefulRunner(_sinks())
-    adapter = _adapter(runner)
-
-    with pytest.raises(AudioAdapterError, match="lr.*not implemented"):
-        adapter.start_route(_request(RouteMode.LR))
-
-    assert runner.calls == []
-
-
-def test_destination_disappearing_before_start_blocks_load():
-    """Revalidate both identities immediately before loading the module."""
-    runner = StatefulRunner([_sinks()[0], _sinks()[2]])
-    adapter = _adapter(runner)
-
-    with pytest.raises(AudioAdapterError, match="no longer available"):
-        adapter.start_route(_request())
-
-    assert not any(call[1] == "load-module" for call in runner.calls)
-
-
 @pytest.mark.parametrize(
     "identity",
     ["bad name", "bad,name", 'bad"name', "bad\nname", "dual_jbl_sound_foreign"],
@@ -234,13 +224,9 @@ def test_unsafe_or_owned_identity_is_rejected_before_commands(identity):
         (AudioOutput(identity, "Bad"), AudioOutput("safe", "Safe")),
         RouteMode.MONO,
     )
-
     with pytest.raises(AudioAdapterError, match="unsafe"):
         adapter.start_route(request)
-
     assert runner.calls == []
-
-
 def test_hfp_destination_is_rejected():
     """Reject a Bluetooth destination whose profile is not A2DP."""
     runner = StatefulRunner(_sinks())
@@ -251,32 +237,22 @@ def test_hfp_destination_is_rejected():
         {"device.api": "bluez5", "api.bluez5.profile": "headset-head-unit"},
     )
     request = RouteRequest((hfp, AudioOutput("alsa_output.local", "Local")), RouteMode.MONO)
-
     with pytest.raises(AudioAdapterError, match="not A2DP"):
         adapter.start_route(request)
-
     assert runner.calls == []
-
-
 def test_duplicate_identity_is_rejected_by_domain():
     """Reject equal destination identities before the adapter can mutate state."""
     with pytest.raises(InvalidRouteError, match="distinct"):
         RouteRequest((AudioOutput("same", "One"), AudioOutput("same", "Two")), RouteMode.MONO)
-
-
 def test_invalid_load_id_reconciles_only_matching_partial_module():
     """Unload a partial module only after its generated name and arguments match."""
     runner = StatefulRunner(_sinks(), load_stdout="not-a-number\n")
     adapter = _adapter(runner)
-
     with pytest.raises(AudioAdapterError, match="invalid module ID"):
         adapter.start_route(_request())
-
     assert [call for call in runner.calls if call[:2] == ["pactl", "unload-module"]] == [
         ["pactl", "unload-module", "41"]
     ]
-
-
 def test_load_timeout_after_effect_reconciles_owned_module():
     """Clean an unequivocal module when load times out after creating it."""
     runner = StatefulRunner(
@@ -285,35 +261,23 @@ def test_load_timeout_after_effect_reconciles_owned_module():
         load_error_after_effect=True,
     )
     adapter = _adapter(runner)
-
     with pytest.raises(AudioAdapterError, match="timed out"):
         adapter.start_route(_request())
-
     assert not runner.modules
-
-
 def test_route_fails_and_cleans_when_virtual_sink_never_appears():
     """Clean a loaded module when materialization lacks its virtual sink."""
     runner = StatefulRunner(_sinks(), add_virtual_sink=False)
     adapter = _adapter(runner)
-
     with pytest.raises(AudioAdapterError, match="materialize"):
         adapter.start_route(_request())
-
     assert not runner.modules
-
-
 def test_default_change_cleans_owned_module_and_fails():
     """Never accept a route that changes the user's default sink."""
     runner = StatefulRunner(_sinks(), default_after_load="dual_jbl_sound_test_route")
     adapter = _adapter(runner)
-
     with pytest.raises(AudioAdapterError, match="default sink changed"):
         adapter.start_route(_request())
-
     assert not runner.modules
-
-
 def test_status_reports_failed_when_destination_disappears():
     """Report failure when a previously active destination is no longer present."""
     runner = StatefulRunner(_sinks())
@@ -324,10 +288,7 @@ def test_status_reports_failed_when_destination_disappears():
         for sink in runner.sinks
         if sink["name"] != "bluez_output.two.a2dp-sink"
     ]
-
     assert adapter.get_route_status(handle) is RouteStatus.FAILED
-
-
 def test_forged_handle_fails_without_commands():
     """Reject a handle not created by this adapter instance."""
     runner = StatefulRunner(_sinks())

@@ -10,6 +10,7 @@ from typing import Any, Protocol
 
 from dual_jbl_sound.domain import AudioOutput
 from dual_jbl_sound.pipewire_routes import PipeWireRouteLifecycleMixin
+from dual_jbl_sound.pipewire_session import PipeWireSessionMixin
 from dual_jbl_sound.ports import AudioAdapterError
 
 
@@ -29,7 +30,7 @@ class CommandRunner(Protocol):
         """Run a fixed command and return its completed process result."""
 
 
-class PipeWireAudioAdapter(PipeWireRouteLifecycleMixin):
+class PipeWireAudioAdapter(PipeWireRouteLifecycleMixin, PipeWireSessionMixin):
     """Discover sinks and own temporary mono combine-sink routes."""
 
     _COMMAND = ("pactl", "-f", "json", "list", "sinks")

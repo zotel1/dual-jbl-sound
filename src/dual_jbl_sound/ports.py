@@ -3,9 +3,20 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Protocol
 
 from dual_jbl_sound.domain import AudioOutput, RouteHandle, RouteRequest, RouteStatus
+
+
+@dataclass(frozen=True)
+class RouteRuntimeState:
+    """Carry private runtime ownership data between route processes."""
+
+    handle: str
+    sink_name: str
+    destinations: tuple[str, str]
+    module_id: int | None
 
 
 class AudioAdapterError(RuntimeError):
@@ -18,7 +29,7 @@ class AudioAdapter(Protocol):
     def discover_outputs(self) -> Sequence[AudioOutput]:
         """Return currently available audio outputs."""
 
-    def start_route(self, request: RouteRequest) -> RouteHandle:
+    def start_route(self, request: RouteRequest, sink_name: str | None = None) -> RouteHandle:
         """Start a validated route and return its opaque handle."""
 
     def get_route_status(self, handle: RouteHandle) -> RouteStatus:

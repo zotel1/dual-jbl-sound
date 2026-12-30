@@ -54,7 +54,7 @@ class PipeWireRouteLifecycleMixin:
         self._poll_interval_seconds = poll_interval_seconds
         self._owned_routes: dict[str, _OwnedRoute] = {}
 
-    def start_route(self, request: RouteRequest) -> RouteHandle:
+    def start_route(self, request: RouteRequest, sink_name: str | None = None) -> RouteHandle:
         """Create and verify one owned mono duplicate route."""
         if request.mode is not RouteMode.MONO:
             raise AudioAdapterError("PipeWire dual route mode 'lr' is not implemented yet.")
@@ -68,7 +68,7 @@ class PipeWireRouteLifecycleMixin:
                 )
             self._validate_destination(current_by_id[destination.identity])
 
-        sink_name = self._new_sink_name(current_by_id)
+        sink_name = self._new_sink_name(current_by_id, sink_name)
         destination_ids = (request.destinations[0].identity, request.destinations[1].identity)
         default_before = self._get_default_sink()
         load_args = self._load_args(sink_name, destination_ids)
@@ -164,10 +164,18 @@ class PipeWireRouteLifecycleMixin:
         if profile is not None and profile != "a2dp-sink":
             raise AudioAdapterError("Could not start route: Bluetooth destination is not A2DP.")
 
-    def _new_sink_name(self, current_outputs: Mapping[str, AudioOutput]) -> str:
+    def _new_sink_name(
+        self,
+        current_outputs: Mapping[str, AudioOutput],
+        requested_name: str | None = None,
+    ) -> str:
         """Create one safe unique name in the adapter-owned namespace."""
-        suffix = self._name_factory()
-        sink_name = f"{self._ROUTE_PREFIX}{suffix}"
+        suffix = self._name_factory() if requested_name is None else requested_name
+        sink_name = (
+            f"{self._ROUTE_PREFIX}{suffix}"
+            if not suffix.startswith(self._ROUTE_PREFIX)
+            else suffix
+        )
         if not self._IDENTITY_PATTERN.fullmatch(sink_name) or sink_name in current_outputs:
             raise AudioAdapterError(
                 "Could not start route: generated sink name is unsafe or occupied."

@@ -74,3 +74,41 @@ outputs without filtering by manufacturer or assuming Bluetooth implies A2DP.
 Missing descriptions use a local label, and command/JSON/shape/identity errors
 fail explicitly as `AudioAdapterError`; routing lifecycle methods remain
 unimplemented until a later work unit.
+
+## D-012 — Use module-combine-sink for the first mono route
+
+The temporary mono route uses PipeWire's PulseAudio compatibility module
+`module-combine-sink` with `sinks`, `channels=2`, and an explicit
+`channel_map=front-left,front-right`; it does not use `slaves`, downmix, or
+latency compensation. This matches the [PipeWire Combine Sink options](https://docs.pipewire.org/page_pulse_module_combine_sink.html).
+
+## D-013 — Route lifecycle is instance-owned and ephemeral
+
+A route handle is valid only in the adapter instance that created it. The
+adapter retains the generated virtual sink name, module ID, and exact
+destination arguments in memory, verifies ownership before unload, and never
+persists numeric IDs or changes the user's default sink.
+
+## D-014 — Keep LR and physical claims deferred
+
+F01-003 supports only duplicated stereo `mono`; `lr` remains explicitly
+unsupported. Active status means the owned module, virtual sink, and destination
+identities are observed, not that audio is audible or synchronized. Latency,
+volume, and physical validation remain future work.
+
+## D-015 — Bound route reconciliation and refuse ambiguous cleanup
+
+Temporary route materialization and cleanup use finite polling limits. Cleanup
+may unload only a module whose generated sink name and exact route arguments
+match the in-memory route; if a generated sink or conflicting module remains
+without proof of ownership, the adapter reports the safe generated sink name
+instead of unloading an ambiguous module. The user's default is checked again
+after materialization before a handle is returned.
+
+## D-016 — Record software routing evidence without overclaiming acoustics
+
+The authorized live validation demonstrated one synthetic source routed through
+the temporary mono virtual sink to Logitech G435 and Sony WH-CH520 A2DP sinks,
+with clean stop and unchanged default sink. This is evidence of software
+routing and lifecycle behavior on the tested host only. It is not evidence of
+audibility, acoustic synchronization, latency compensation, or JBL compatibility.

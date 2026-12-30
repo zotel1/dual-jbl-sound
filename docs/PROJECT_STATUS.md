@@ -2,20 +2,21 @@
 
 ## Current phase
 
-**F01-002 — PipeWire discovery adapter: pending review.** F00-001 through
-F00-004 and F01-001 are integrated in `dev`. This task adds read-only sink
-discovery through `pactl -f json list sinks`; it does not implement routing or
-mark the motor as functional.
+**F01-003 — Temporary dual route lifecycle: pending review.** F00-001 through
+F00-004, F01-001, and F01-002 are integrated in `dev`. This task adds only a
+fake-verifiable mono `module-combine-sink` lifecycle; it does not establish real
+routing, audibility, or synchronization.
 
 ## Verified repository state
 
-- F01-001 is integrated in `dev` at `4c29ca6` and in `main` at `1569b7f`; F00-004 preceded it at `4045556`/`57a1e62`.
+- F01-002 is integrated in `dev` at `2b7b7e8` and in `main` at `d00d534`.
+- F01-001 is integrated in `dev` at `4c29ca6` and in `main` at `1569b7f`.
 - The MVP lists sinks through `pactl`, validates target selection, and
   persists local configuration.
-- The application now contains pure domain/application contracts and a
-  read-only PipeWire/PulseAudio discovery adapter, but no dual-output audio
-  engine.
-- It still does not implement PipeWire routing, volume or latency control,
+- The application now contains pure domain/application contracts, a read-only
+  PipeWire/PulseAudio discovery adapter, and a fake-verifiable temporary mono
+  route lifecycle; it has no physical routing proof.
+- It still does not implement production routing, volume or latency control,
   AirPlay, a REST/WebSocket API, or a web/PWA interface.
 - CI runs Ruff and pytest on Python 3.11. Its development tools are installed
   from the pinned `requirements-dev.txt` file; the latest known F00-002 CI was
@@ -109,8 +110,8 @@ Bluetooth profile/codec metadata. It does not filter out HFP or local outputs.
 Command failures, timeouts, unavailable executables, invalid JSON, malformed
 sink structures, missing identities, and duplicate identities are typed
 `AudioAdapterError` failures. A valid empty list is successful discovery.
-Start, status, and stop remain explicitly unimplemented; no routing or hardware
-validation was performed.
+Discovery remains read-only; route lifecycle commands are bounded, owned, and
+covered by fakes only.
 
 ## DJ-F01-002 real read-only evidence
 
@@ -124,3 +125,39 @@ outputs with distinct identities: a safe local label (`Audio output 1`) at
 This evidence covers discovery only. No routing, playback, hardware activation,
 or system configuration change occurred, and it does not establish dual-output
 compatibility or synchronization.
+
+## DJ-F01-003 scope
+
+`PipeWireAudioAdapter.start_route` currently supports `mono` only: it creates a
+temporary `module-combine-sink` with the same stereo channel map on exactly two
+validated runtime identities. It revalidates destinations, rejects unsafe or
+non-A2DP Bluetooth identities, protects the user's default sink, verifies the
+owned module and virtual sink, and returns an in-memory opaque handle.
+
+`get_route_status` observes the owned module, virtual sink, and both
+destinations. `stop_route` unloads only a module whose ownership and exact
+arguments match the in-memory record, verifies cleanup, and supports idempotent
+known stops. Cleanup refuses ambiguous generated sinks and uses bounded polling;
+module listings accept the supported three- and four-column `pactl` forms. `lr`
+remains explicitly unsupported. F02 latency/volume policy and physical routing
+validation remain out of scope.
+
+Hermetic tests cover the lifecycle and error paths. Dot also completed one
+authorized live validation on Debian with PipeWire 1.4.2 and BlueZ 5.84 using
+Logitech G435 and Sony WH-CH520, both A2DP. One low-amplitude synthetic 440 Hz
+flow ran for 5 seconds through the temporary virtual sink; the virtual sink
+and both Bluetooth sinks were RUNNING and `paplay` exited 0. `stop_route`
+returned STOPPED, removed the module and virtual sink, and preserved the
+original default sink.
+
+This proves software routing from one source to two A2DP sinks and clean
+lifecycle handling on the tested host. It does not prove audibility, acoustic
+synchronization, latency compensation, or compatibility with the unavailable
+JBL reference devices. No music or persistent system change was involved.
+
+## DJ-F01-003 read-only discovery context
+
+Dot observed ALSA, Sony WH-CH520 A2DP, and Logitech G435 A2DP outputs
+simultaneously in the Debian session before this task. That observation was
+read-only and did not create a route; it does not prove combined routing or
+synchronization.

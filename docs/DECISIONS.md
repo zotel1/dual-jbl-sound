@@ -39,3 +39,22 @@ F00 closure does not implement the dual audio engine or any later phase. F01
 must first establish domain/application contracts, a PipeWire adapter, and
 routing behavior with tests before latency, AirPlay, API, UI, offline, or
 packaging work proceeds.
+
+## D-007 — Keep output identity opaque to the domain
+
+The domain carries a runtime-resolved opaque identity and never persists or
+interprets numeric PipeWire or pactl sink indices. Display names and metadata
+are descriptive; adapters own how identities are discovered and resolved.
+
+## D-008 — Validate a two-output plan before adapter mutation
+
+The application service resolves exact or unique substring queries and validates
+exactly two distinct outputs before calling `start_route`. The adapter owns
+route handles and lifecycle state; configuration persistence is not evidence of
+an active route.
+
+## D-009 — Defer audio signal semantics
+
+`mono` means the same source is assigned to both outputs and `lr` means left/right
+distribution. Downmixing and sample mixing are not part of F01-001; volume and
+latency policies belong to F02.

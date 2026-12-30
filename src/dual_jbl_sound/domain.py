@@ -1,0 +1,72 @@
+"""Pure domain models for dual-output audio routing."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from enum import StrEnum
+from types import MappingProxyType
+
+
+class RouteMode(StrEnum):
+    """Describe how one source is assigned to two audio outputs."""
+
+    MONO = "mono"
+    LR = "lr"
+
+
+class RouteStatus(StrEnum):
+    """Represent the minimum observable lifecycle state of a route."""
+
+    STOPPED = "stopped"
+    ACTIVE = "active"
+    FAILED = "failed"
+
+
+class InvalidRouteError(ValueError):
+    """Indicate that a route request violates domain constraints."""
+
+
+@dataclass(frozen=True)
+class AudioOutput:
+    """Represent a discovered output with an opaque runtime identity."""
+
+    identity: str
+    name: str
+    metadata: Mapping[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        """Validate and freeze the identity and display metadata."""
+        if not self.identity:
+            raise ValueError("Audio output identity must not be empty.")
+        if not self.name:
+            raise ValueError("Audio output name must not be empty.")
+        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
+
+
+@dataclass(frozen=True)
+class RouteRequest:
+    """Describe a validated route to exactly two distinct outputs."""
+
+    destinations: tuple[AudioOutput, AudioOutput]
+    mode: RouteMode
+
+    def __post_init__(self) -> None:
+        """Reject wrong destination counts and duplicated identities."""
+        if len(self.destinations) != 2:
+            raise InvalidRouteError("A route requires exactly two destinations.")
+        identities = [output.identity for output in self.destinations]
+        if len(set(identities)) != 2:
+            raise InvalidRouteError("Route destinations must have distinct identities.")
+
+
+@dataclass(frozen=True)
+class RouteHandle:
+    """Carry an opaque adapter-owned identifier for a started route."""
+
+    value: str
+
+    def __post_init__(self) -> None:
+        """Reject an unusable empty route handle."""
+        if not self.value:
+            raise ValueError("Route handle must not be empty.")

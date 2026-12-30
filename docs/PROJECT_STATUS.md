@@ -2,17 +2,20 @@
 
 ## Current phase
 
-**F00 — Audit and foundation: closure pending owner review.** F00-001 is
-closed, F00-002 is integrated in `dev`, and F00-003 is complete. F00-004
-consolidates the verified state; it does not start F01.
+**F01-001 — Domain and application contract: pending review.** F00-001 through
+F00-004 are integrated in `dev`. This task defines pure route contracts and
+fake-adapter tests; it does not implement PipeWire routing or mark the motor as
+functional.
 
 ## Verified repository state
 
-- DJ-F00-002 is present in `dev` at `23e987d` and in `main` at `8c5cfe8`.
+- F00-004 is integrated in `dev` at `4045556` and in `main` at `57a1e62`; the F00-002 foundation commit is `23e987d`.
 - The MVP lists sinks through `pactl`, validates target selection, and
   persists local configuration.
-- The application does not yet implement a dual-output audio engine, volume or
-  latency control, AirPlay, a REST/WebSocket API, or a web/PWA interface.
+- The application now contains pure domain/application contracts for route
+  planning and lifecycle delegation, but no real dual-output audio engine.
+- It still does not implement PipeWire routing, volume or latency control,
+  AirPlay, a REST/WebSocket API, or a web/PWA interface.
 - CI runs Ruff and pytest on Python 3.11. Its development tools are installed
   from the pinned `requirements-dev.txt` file; the latest known F00-002 CI was
   green.
@@ -76,3 +79,18 @@ local SEP by multiple streams: [BlueZ commit 05f8bd4](https://github.com/bluez/b
   is available.
 - Future evidence must avoid MAC addresses, pairing keys, credentials, private
   backup paths, and complete logs.
+
+## DJ-F01-001 scope
+
+The contract uses opaque output identities, human-readable names, and optional
+metadata. A route requires exactly two distinct identities and supports `mono`
+(the same source assigned to both outputs) and `lr` (left/right distribution).
+Sample mixing and downmixing are intentionally outside this phase.
+
+The application service resolves exact or unique substring queries, validates
+the route, and delegates lifecycle operations to an injected audio adapter.
+Fakes verify calls and failures without subprocesses, D-Bus, PipeWire, BlueZ, or
+hardware. A route is not considered active because configuration was saved.
+
+F00 local verification on the integrated baseline was 13 tests and Ruff passing.
+The F01-001 verification results are recorded in the handoff after execution.

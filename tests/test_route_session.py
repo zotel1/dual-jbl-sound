@@ -36,7 +36,7 @@ class SharedRunner:
                 "properties": {"device.api": "bluez5", "api.bluez5.profile": "a2dp-sink"},
             },
         ]
-        self.modules: dict[int, str] = {}
+        self.modules: dict[int, tuple[str, str]] = {}
         self.calls: list[list[str]] = []
         self.default = "one"
         self.unload_returncode = 0
@@ -52,27 +52,40 @@ class SharedRunner:
         if args == ["pactl", "get-default-sink"]:
             return self._result(args, f"{self.default}\n")
         if args == ["pactl", "list", "short", "modules"]:
-            lines = [
-                f"{module_id}\tmodule-combine-sink\t{arguments}"
-                for module_id, arguments in self.modules.items()
-            ]
+            lines = []
+            for module_id, value in self.modules.items():
+                name, arguments = value if isinstance(value, tuple) else (
+                    "module-combine-sink", value
+                )
+                lines.append(f"{module_id}\t{name}\t{arguments}")
             return self._result(args, "\n".join(lines))
-        if args[:3] == ["pactl", "load-module", "module-combine-sink"]:
+        if args[:2] == ["pactl", "load-module"]:
             arguments = " ".join(args[3:])
-            if self.corrupt_load_args:
+            module_name = args[2]
+            if self.corrupt_load_args and module_name == "module-combine-sink":
                 arguments = arguments.replace(
                     "channel_map=front-left,front-right", "channel_map=wrong"
                 )
-            self.modules[41] = arguments
+            module_id = 41 + len(self.modules)
+            self.modules[module_id] = (module_name, arguments)
             sink_name = next(
-                item.split("=", 1)[1] for item in args[3:] if item.startswith("sink_name=")
+                (
+                    item.split("=", 1)[1]
+                    for item in args[3:]
+                    if item.startswith("sink_name=")
+                ),
+                None,
             )
-            self.sinks.append({"name": sink_name, "description": "Virtual", "properties": {}})
-            return self._result(args, "not-a-number\n" if self.invalid_load_id else "41\n")
+            if sink_name is not None and module_name in {"module-combine-sink", "module-null-sink"}:
+                self.sinks.append({"name": sink_name, "description": "Virtual", "properties": {}})
+            return self._result(
+                args, "not-a-number\n" if self.invalid_load_id else f"{module_id}\n"
+            )
         if args[:2] == ["pactl", "unload-module"]:
             if self.unload_returncode:
                 return subprocess.CompletedProcess(args, self.unload_returncode, "", "")
-            arguments = self.modules.pop(int(args[2]), "")
+            value = self.modules.pop(int(args[2]), ("", ""))
+            _, arguments = value if isinstance(value, tuple) else ("module-combine-sink", value)
             sink_name = next(
                 (
                     item.split("=", 1)[1]
@@ -138,13 +151,14 @@ def test_start_rejects_second_route_without_mutating_adapter(tmp_path):
     )
 
 
-def test_lr_and_invalid_selection_have_no_session_or_mutation(tmp_path):
-    """Reject LR and missing targets before writing pending state or loading."""
+def test_lr_session_lifecycle_and_invalid_selection(tmp_path):
+    """Persist an L/R route and still reject missing targets before loading."""
     runner = SharedRunner()
     manager = _manager(runner, tmp_path)
 
-    with pytest.raises(RouteSessionError, match="not implemented"):
-        manager.start(RouteMode.LR, "One", "Two")
+    manager.start(RouteMode.LR, "One", "Two")
+    assert manager.status() is SessionStatus.ACTIVE
+    assert manager.stop() is SessionStatus.STOPPED
     with pytest.raises(RouteSessionError):
         manager.start(RouteMode.MONO, "missing", "Two")
 

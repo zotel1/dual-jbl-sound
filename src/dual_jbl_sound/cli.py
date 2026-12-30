@@ -49,27 +49,23 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _validate_start_args(args: argparse.Namespace) -> tuple[str, str]:
     """Validate mode-specific arguments before discovery or state mutation."""
-    mono_args = (args.a, args.b)
-    lr_args = (args.left, args.right)
-    if args.mode == RouteMode.MONO.value:
-        if any(value is not None for value in lr_args):
-            raise RouteSessionError("mono start cannot use --left or --right.")
-        if not all(mono_args):
-            raise RouteSessionError("start --mode mono requires --a and --b.")
+    primary = (args.a, args.b)
+    alternate = (args.left, args.right)
+    if all(value is not None for value in primary) and all(value is None for value in alternate):
         return args.a, args.b
-    if any(value is not None for value in mono_args):
-        raise RouteSessionError("lr start cannot use --a or --b.")
-    if not all(lr_args):
-        raise RouteSessionError("start --mode lr requires --left and --right.")
-    raise RouteSessionError("lr routing is not implemented; no route was changed.")
+    if all(value is not None for value in alternate) and all(value is None for value in primary):
+        return args.left, args.right
+    if any(value is not None for value in primary + alternate):
+        raise RouteSessionError("start requires exactly one complete target pair.")
+    raise RouteSessionError(f"start --mode {args.mode} requires two targets.")
 
 
 def _cmd_start(args: argparse.Namespace) -> None:
     """Start one verified mono route through the session manager."""
     first, second = _validate_start_args(args)
     manager = _manager()
-    result = manager.start(RouteMode.MONO, first, second)
-    print(f"Route active: mono ({result.sink_name})")
+    result = manager.start(RouteMode(args.mode), first, second)
+    print(f"Route active: {args.mode} ({result.sink_name})")
 
 
 def _cmd_status() -> int:

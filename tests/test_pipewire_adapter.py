@@ -215,7 +215,7 @@ def test_unimplemented_route_operations_fail_without_running_commands():
     )
     handle = RouteHandle("opaque")
 
-    with pytest.raises(AudioAdapterError, match="not implemented"):
+    with pytest.raises(AudioAdapterError, match="destination is unavailable"):
         adapter.start_route(request)
     with pytest.raises(AudioAdapterError, match="Unknown or unowned"):
         adapter.get_route_status(handle)
@@ -223,7 +223,7 @@ def test_unimplemented_route_operations_fail_without_running_commands():
         adapter.stop_route(handle)
 
     assert output == ()
-    assert len(runner.calls) == 1
+    assert len(runner.calls) == 2
 
 
 def test_discovery_keeps_two_distinct_a2dp_sinks_and_hfp_sink():

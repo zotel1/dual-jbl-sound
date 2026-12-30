@@ -1,8 +1,8 @@
-# F01-004 Handoff
+# F01-005 Handoff
 
 ## Purpose
 
-This handoff records the transition from integrated F01-003 to DJ-F01-004. The
+This handoff records the transition from integrated F01-004 to DJ-F01-005. The
 current branch makes the verified mono route available through a local CLI
 session lifecycle. Repository tests use fakes; Dot separately performed the
 authorized live CLI validation recorded below.
@@ -90,8 +90,8 @@ compatibility, audibility, or synchronization.
   covers start, active status, stop, and cleanup.
 - Status requires the owned module, virtual sink, and both destinations. Stop
   verifies unload and supports idempotent known stops.
-- `lr` is explicitly unsupported; latency, volume, and acoustic synchronization
-  are not implemented.
+- `lr` is now implemented in hermetic code as a separate temporary module graph;
+  latency, volume, and acoustic synchronization are not implemented.
 
 The implementation remains pending review. Dot's authorized live validation
 created one temporary mono route on Debian with PipeWire 1.4.2 and BlueZ 5.84,
@@ -124,7 +124,25 @@ and other sensitive identifiers are intentionally omitted.
   locking on a stable inode are covered by tests.
 - `lr`, GUI/API, volume, latency, and daemon/service work remain out of scope.
 
-F01-004 is pending review. A later F01-005 may implement L/R after owner review.
+F01-004 is integrated in the base branch. DJ-F01-005 remains pending review.
+
+## DJ-F01-005 L/R route
+
+- `start --mode lr --a <left> --b <right>` creates one owned stereo null sink,
+  two `module-remap-source` modules pinned to its monitor's front-left and
+  front-right channels, and two `module-loopback` modules pinned to the selected
+  destinations. Remaps use `channels=1`, `channel_map=mono`, and `remix=no`;
+  loopbacks use explicit `source`/`sink`, fixed channel mapping, no-move flags,
+  and `remix=yes`.
+- Recovery derives the canonical five-module plan from the generated sink and
+  destinations. It rejects altered plans, duplicate resources, foreign modules,
+  recycled IDs, and ambiguous partial resources; it cleans only exact observed
+  modules.
+- The plan follows [module-remap-source](https://raw.githubusercontent.com/PipeWire/pipewire/1.4.2/src/modules/module-protocol-pulse/modules/module-remap-source.c), [module-loopback source](https://raw.githubusercontent.com/PipeWire/pipewire/1.4.2/src/modules/module-protocol-pulse/modules/module-loopback.c), and [module-loopback documentation](https://docs.pipewire.org/1.4/page_module_loopback.html).
+- Tests verify exact arguments, fixed targets, fake cross-process recovery,
+  rollback, and unchanged default-sink commands. No route or audio was created
+  in this work unit; channel isolation, audibility, synchronization, Bluetooth
+  behavior, and JBL compatibility remain physically unverified.
 
 ### Authorized live CLI validation
 
@@ -155,7 +173,7 @@ F10 is implemented by this handoff.
 
 ## Validation performed for this change
 
-- Git base refreshed from `origin/dev` at `5fbc5bd`.
+- Git base refreshed from `origin/dev` at `99384b5d420eb7b59ab9cd72580d702b5ced8eda`.
 - F00 integrated baseline: 13 tests and Ruff passed in the refreshed `.venv`.
 - F01-001: `.venv/bin/python -m pytest -q` passed with 30 tests, and
   `.venv/bin/ruff check .` passed.
@@ -163,7 +181,7 @@ F10 is implemented by this handoff.
   `.venv/bin/ruff check .` passed.
 - F01-003: `.venv/bin/python -m pytest -q` passed with 78 tests, and
   `.venv/bin/ruff check .` passed.
-- F01-004: `.venv/bin/python -m pytest -q` passed with 108 tests, and
+- F01-004/F01-005: `.venv/bin/python -m pytest -q` passed with 108 tests, and
   `.venv/bin/ruff check .` passed. Special-file rejection includes FIFO
   records and lock paths without blocking. `git diff --check` passed.
 - `git diff --check` passed. No new dependency or system change is part of the

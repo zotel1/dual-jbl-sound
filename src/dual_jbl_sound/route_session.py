@@ -9,8 +9,8 @@ from typing import Protocol
 
 from dual_jbl_sound.application import AudioEngineService, RouteLifecycleError
 from dual_jbl_sound.domain import RouteHandle, RouteMode, RouteRequest, RouteStatus
-from dual_jbl_sound.ports import RouteRuntimeState
-from dual_jbl_sound.session_store import RouteSessionRecord, SessionStore
+from dual_jbl_sound.ports import RouteRuntimeResource, RouteRuntimeState
+from dual_jbl_sound.session_store import RouteSessionRecord, SessionResource, SessionStore
 
 
 class SessionRouteAdapter(Protocol):
@@ -69,8 +69,6 @@ class RouteSessionManager:
         second_query: str,
     ) -> StartedRoute:
         """Resolve, reserve, start, and persist one verified route atomically."""
-        if mode is not RouteMode.MONO:
-            raise RouteSessionError("lr routing is not implemented; no route was changed.")
         with self._store.locked():
             existing = self._store.load()
             if existing is not None:
@@ -86,12 +84,14 @@ class RouteSessionManager:
                 raise RouteSessionError(
                     self._safe_message(error, "Could not resolve route destinations.")
                 ) from error
-            sink_name = f"dual_jbl_sound_{secrets.token_hex(8)}"
+            prefix = "dual_jbl_sound_lr_" if mode is RouteMode.LR else "dual_jbl_sound_"
+            sink_name = f"{prefix}{secrets.token_hex(8)}"
             pending = RouteSessionRecord(
                 phase="pending",
                 sink_name=sink_name,
                 handle=f"pending_{secrets.token_hex(8)}",
                 destinations=(request.destinations[0].identity, request.destinations[1].identity),
+                mode=mode.value,
             )
             self._store.save(pending)
             try:
@@ -187,6 +187,11 @@ class RouteSessionManager:
             handle=runtime.handle,
             destinations=runtime.destinations,
             module_id=runtime.module_id,
+            mode=runtime.mode,
+            resources=tuple(
+                SessionResource(resource.module_id, resource.module_name, resource.arguments)
+                for resource in runtime.resources
+            ),
         )
 
     @staticmethod
@@ -197,6 +202,11 @@ class RouteSessionManager:
             sink_name=record.sink_name,
             destinations=record.destinations,
             module_id=record.module_id,
+            mode=record.mode,
+            resources=tuple(
+                RouteRuntimeResource(resource.module_id, resource.module_name, resource.arguments)
+                for resource in record.resources
+            ),
         )
 
     @staticmethod

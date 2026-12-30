@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 from dual_jbl_sound.domain import RouteHandle, RouteStatus
-from dual_jbl_sound.ports import AudioAdapterError, RouteRuntimeState
+from dual_jbl_sound.ports import AudioAdapterError, RouteRuntimeResource, RouteRuntimeState
 
 
 class PipeWireSessionMixin:
@@ -66,9 +66,17 @@ class PipeWireSessionMixin:
 
     def _validate_runtime_state(self, state: RouteRuntimeState) -> None:
         """Reject malformed or unsafe stored state before any lifecycle command."""
+        if not isinstance(state.mode, str) or state.mode not in {"mono", "lr"}:
+            raise AudioAdapterError("Could not restore route: stored mode is invalid.")
+        if not isinstance(state.resources, tuple) or any(
+            not isinstance(resource, RouteRuntimeResource) for resource in state.resources
+        ):
+            raise AudioAdapterError("Could not restore route: stored resources are invalid.")
+        if state.mode == "lr" and state.module_id is not None:
+            raise AudioAdapterError("Could not restore route: L/R module ID is invalid.")
         expected_handle = (
             r"pending_[0-9a-f]{16}"
-            if state.module_id is None
+            if state.module_id is None and not state.resources
             else r"dual_jbl_sound_route_[0-9a-f]{16}"
         )
         if not isinstance(state.handle, str) or not re.fullmatch(expected_handle, state.handle):
@@ -95,3 +103,16 @@ class PipeWireSessionMixin:
             type(state.module_id) is not int or not 0 <= state.module_id <= 2**32 - 1
         ):
             raise AudioAdapterError("Could not restore route: stored module ID is invalid.")
+        for resource in state.resources:
+            if (
+                resource.module_id is not None
+                and (type(resource.module_id) is not int
+                     or not 0 <= resource.module_id <= 2**32 - 1)
+                or not isinstance(resource.module_name, str)
+                or re.fullmatch(r"module-[A-Za-z0-9_-]+", resource.module_name) is None
+                or not isinstance(resource.arguments, str)
+                or not resource.arguments
+            ):
+                raise AudioAdapterError("Could not restore route: stored resource is invalid.")
+            if state.mode == "mono" and resource.module_id is None:
+                raise AudioAdapterError("Could not restore route: stored mono resource is invalid.")

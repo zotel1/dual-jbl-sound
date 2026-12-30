@@ -123,3 +123,14 @@ the temporary mono virtual sink to Logitech G435 and Sony WH-CH520 A2DP sinks,
 with clean stop and unchanged default sink. This is evidence of software
 routing and lifecycle behavior on the tested host only. It is not evidence of
 audibility, acoustic synchronization, latency compensation, or JBL compatibility.
+
+## D-018 — Implement L/R as an owned, fixed-target module graph
+
+The L/R route uses one generated stereo null sink, two remap sources pinned to
+the monitor's front-left/front-right channels, and two mono loopbacks pinned to
+the selected destinations. Remaps disable remixing; loopbacks use explicit
+source/sink targets, no-move flags, and playback remixing. The adapter derives
+the exact five-module plan during recovery and refuses altered or ambiguous
+resources. This is a configuration/lifecycle decision, not proof of channel
+isolation; an authorized virtual-sink FL/FR measurement is required before
+physical validation.

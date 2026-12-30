@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — DJ-F01-005
+
+### Added
+
+- CLI L/R lifecycle with an owned null-sink, channel remap, and fixed-target
+  loopback graph, including cross-process session recovery and safe rollback.
+- Exact canonical ownership checks for all L/R modules and destinations.
+
+### Limits
+
+- No real route or playback was run for this task. Channel isolation, audibility,
+  synchronization, latency, and JBL compatibility remain unverified.
+
 ## Unreleased — DJ-F01-004
 
 ### Added

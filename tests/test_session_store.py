@@ -96,6 +96,27 @@ def test_store_rejects_corrupt_json_and_symlinks(tmp_path: Path):
         store.load()
 
 
+def test_store_rejects_fifo_record_without_blocking(tmp_path: Path):
+    """Reject a special record path without waiting for a FIFO writer."""
+    store = SessionStore(tmp_path / "runtime")
+    store.base_dir.mkdir(mode=0o700)
+    os.mkfifo(store.record_path, 0o600)
+
+    with pytest.raises(SessionStoreError, match="safe regular file"):
+        store.load()
+
+
+def test_store_rejects_special_lock_path(tmp_path: Path):
+    """Reject a special lock object before opening or locking it."""
+    store = SessionStore(tmp_path / "runtime")
+    store.base_dir.mkdir(mode=0o700)
+    os.mkfifo(store.base_dir / ".lock", 0o600)
+
+    with pytest.raises(SessionStoreError, match="regular file"):
+        with store.locked():
+            pass
+
+
 def test_store_rejects_permissive_directory_and_record_modes(tmp_path: Path):
     """Require user-only permissions on directory and record."""
     store = SessionStore(tmp_path / "runtime")

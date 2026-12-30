@@ -145,8 +145,9 @@ F10 is implemented by this handoff.
   `.venv/bin/ruff check .` passed.
 - F01-003: `.venv/bin/python -m pytest -q` passed with 78 tests, and
   `.venv/bin/ruff check .` passed.
-- F01-004: `.venv/bin/python -m pytest -q` passed with 106 tests, and
-  `.venv/bin/ruff check .` passed. `git diff --check` passed.
+- F01-004: `.venv/bin/python -m pytest -q` passed with 108 tests, and
+  `.venv/bin/ruff check .` passed. Special-file rejection includes FIFO
+  records and lock paths without blocking. `git diff --check` passed.
 - `git diff --check` passed. No new dependency or system change is part of the
   task.
 - Dot's live route validation passed with the authorized substitute devices;

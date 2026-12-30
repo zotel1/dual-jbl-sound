@@ -128,7 +128,15 @@ class SessionStore:
         self._ensure_directory()
         path = self.record_path
         try:
-            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+            info = path.lstat()
+        except FileNotFoundError:
+            return None
+        except OSError as error:
+            raise SessionStoreError("Route session record is not a safe regular file.") from error
+        if not stat.S_ISREG(info.st_mode):
+            raise SessionStoreError("Route session record is not a safe regular file.")
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         except FileNotFoundError:
             return None
         except OSError as error:
@@ -194,14 +202,24 @@ class SessionStore:
         fd: int | None = None
         try:
             try:
-                fd = os.open(
-                    lock_path,
-                    os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-                    self._FILE_MODE,
-                )
-                os.fchmod(fd, self._FILE_MODE)
+                lock_info = lock_path.lstat()
             except FileExistsError:
-                fd = os.open(lock_path, os.O_RDWR | os.O_NOFOLLOW)
+                lock_info = None
+            except FileNotFoundError:
+                lock_info = None
+            if lock_info is not None:
+                self._validate_stat(lock_info, self._FILE_MODE)
+                fd = os.open(lock_path, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
+            else:
+                try:
+                    fd = os.open(
+                        lock_path,
+                        os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_NONBLOCK,
+                        self._FILE_MODE,
+                    )
+                    os.fchmod(fd, self._FILE_MODE)
+                except FileExistsError:
+                    fd = os.open(lock_path, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
             self._validate_stat(os.fstat(fd), self._FILE_MODE)
         except SessionStoreError:
             if fd is not None:

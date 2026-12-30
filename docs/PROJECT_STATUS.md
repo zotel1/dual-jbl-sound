@@ -170,7 +170,8 @@ or mutation because L/R remains F01-005 scope.
 
 The session record lives under `$XDG_RUNTIME_DIR/dual-jbl-sound/`, requires a
 user-owned 0700 directory and 0600 record/lock files, uses a non-blocking
-`fcntl.flock` on a stable lock inode, and is atomically replaced. It stores only schema/phase,
+`fcntl.flock` on a stable lock inode, and is atomically replaced. Record and
+lock paths reject special files before opening, including FIFOs. It stores only schema/phase,
 generated sink name, opaque handle, runtime destination identities, and the
 ephemeral module ID. The legacy `ConfigStore` and HOME configuration are not
 used as route activity evidence. There is no fallback to public `/tmp` and no

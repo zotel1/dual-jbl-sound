@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased — DJ-F01-004
+
+### Added
+
+- Real CLI lifecycle for one temporary mono route across separate processes.
+- Private XDG runtime session state with ownership validation, atomic writes,
+  non-blocking locking, safe recovery, status, and idempotent stop.
+- Authorized live CLI validation recorded for independent-process start,
+  status, duplicate-start rejection, one-source/two-sink software routing, and
+  clean stop.
+
+### Limits
+
+- L/R, volume, latency, reboot persistence, audibility, synchronization, and
+  JBL compatibility remain unimplemented or unproven.
+
 ## Unreleased — DJ-F00-004
 
 ### Added

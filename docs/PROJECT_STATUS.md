@@ -2,17 +2,16 @@
 
 ## Current phase
 
-**F01-003 — Temporary dual route lifecycle: pending review.** F00-001 through
-F00-004, F01-001, and F01-002 are integrated in `dev`. This task adds only a
-fake-verifiable mono `module-combine-sink` lifecycle; it does not establish real
-routing, audibility, or synchronization.
+**F01-004 — CLI route lifecycle: pending review.** F00-001 through F00-004 and
+F01-001 through F01-003 are integrated in `dev`. This task adds a local CLI
+session record around the verified mono route; it does not add LR, volume,
+latency, persistence across reboot, audibility, or synchronization claims.
 
 ## Verified repository state
 
-- F01-002 is integrated in `dev` at `2b7b7e8` and in `main` at `d00d534`.
-- F01-001 is integrated in `dev` at `4c29ca6` and in `main` at `1569b7f`.
-- The MVP lists sinks through `pactl`, validates target selection, and
-  persists local configuration.
+- F01-003 is integrated in `dev` at `5fbc5bd` and in `main` at `aa8bf0f`.
+- The MVP lists sinks through the discovery adapter, validates target
+  selection, and manages one verified mono route per user session.
 - The application now contains pure domain/application contracts, a read-only
   PipeWire/PulseAudio discovery adapter, and a fake-verifiable temporary mono
   route lifecycle; it has no physical routing proof.
@@ -161,3 +160,42 @@ Dot observed ALSA, Sony WH-CH520 A2DP, and Logitech G435 A2DP outputs
 simultaneously in the Debian session before this task. That observation was
 read-only and did not create a route; it does not prove combined routing or
 synchronization.
+
+## DJ-F01-004 CLI route lifecycle
+
+The CLI now uses `PipeWireAudioAdapter`, `AudioEngineService`, and a private
+session manager for `list-sinks`, `start`, `status`, and `stop`. `mono` accepts
+two exact-or-unique-substring display-name queries. `lr` fails before discovery
+or mutation because L/R remains F01-005 scope.
+
+The session record lives under `$XDG_RUNTIME_DIR/dual-jbl-sound/`, requires a
+user-owned 0700 directory and 0600 record/lock files, uses a non-blocking
+`fcntl.flock` on a stable lock inode, and is atomically replaced. Record and
+lock paths reject special files before opening, including FIFOs. It stores only schema/phase,
+generated sink name, opaque handle, runtime destination identities, and the
+ephemeral module ID. The legacy `ConfigStore` and HOME configuration are not
+used as route activity evidence. There is no fallback to public `/tmp` and no
+reboot persistence.
+
+Fresh CLI processes revalidate exact module arguments, generated sink, module
+ID when present, and destinations before reporting ACTIVE or unloading. A
+missing module and virtual sink are observed as STOPPED; ambiguous or foreign
+ownership remains FAILED and is not unloaded. Pending intent is cleared only
+after an unequivocal STOPPED observation. The same-UID process boundary is
+not a security boundary beyond filesystem ownership and locking.
+
+### Authorized live CLI validation
+
+Dot validated the user-facing lifecycle on Debian 13 with BlueZ 5.84 using
+G435 and WH-CH520, both listed as A2DP, with no previous session. Independent
+CLI processes completed mono start (exit 0), ACTIVE status, duplicate-start
+rejection without session mutation, and one low-level non-musical 440 Hz tone
+for 5 seconds through exactly one source stream to the application virtual
+sink. The virtual sink and both destinations were RUNNING and `paplay` exited
+0. Stop exited 0, status became STOPPED, the session record and application
+module/sink were absent, and the original default sink remained unchanged.
+The 0700 directory and 0600 record permissions were confirmed.
+
+This proves the CLI software lifecycle on the tested host, not physical
+audibility or acoustic synchronization. JBL reference-device compatibility
+remains pending; private identifiers are omitted.

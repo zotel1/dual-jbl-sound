@@ -1,11 +1,11 @@
-# F00 Handoff
+# F01-004 Handoff
 
 ## Purpose
 
-This handoff records the transition from integrated F01-002 discovery to
-DJ-F01-003. The current branch adds a fake-verifiable temporary mono route
-lifecycle over `pactl`; it does not run routing commands, touch hardware, or
-claim physical audio behavior.
+This handoff records the transition from integrated F01-003 to DJ-F01-004. The
+current branch makes the verified mono route available through a local CLI
+session lifecycle. Repository tests use fakes; Dot separately performed the
+authorized live CLI validation recorded below.
 
 ## Completed in F00
 
@@ -108,6 +108,41 @@ synchronization, latency compensation, or compatibility with the unavailable
 JBL reference devices. The generated sink name, private indices, MACs, paths,
 and other sensitive identifiers are intentionally omitted.
 
+## DJ-F01-004 CLI lifecycle
+
+- `list-sinks` uses the discovery adapter and prints only display name, state,
+  and profile; runtime identities and private metadata are not printed.
+- `start --mode mono --a <name> --b <name>` resolves both targets once,
+  reserves a generated owned sink name, writes pending state before mutation,
+  starts the route, and persists active state only after adapter verification.
+- `status` and `stop` restore ownership in fresh processes. `stop` is
+  idempotent when no record exists or when both owned resources are absent.
+- State is temporary under `$XDG_RUNTIME_DIR/dual-jbl-sound/`; there is no
+  public `/tmp` fallback, HOME config migration, or reboot persistence.
+- State directory/file/lock permissions, runtime-root and dangling-symlink
+  rejection, schema/ownership validation, atomic replacement, and non-blocking
+  locking on a stable inode are covered by tests.
+- `lr`, GUI/API, volume, latency, and daemon/service work remain out of scope.
+
+F01-004 is pending review. A later F01-005 may implement L/R after owner review.
+
+### Authorized live CLI validation
+
+Dot validated the entry point across independent CLI processes on Debian 13
+with BlueZ 5.84. G435 and WH-CH520 were listed as A2DP and no previous session
+existed. `start --mode mono` exited 0, `status` reported ACTIVE, and a second
+start was rejected without changing the existing session. One non-musical,
+low-level 440 Hz synthetic tone ran for 5 seconds with exactly one source
+stream directed to the application virtual sink; the virtual sink and both
+destinations were RUNNING and `paplay` exited 0.
+
+`stop` exited 0, `status` reported STOPPED, the session record was absent, the
+application-owned virtual sink and module were absent, and the original default
+sink was unchanged. Directory mode 0700 and record mode 0600 were confirmed.
+This does not verify physical audibility or acoustic synchronization; JBL
+reference-device compatibility remains pending. Private sink names, MACs,
+indices, and paths are intentionally omitted.
+
 ## F10 boundary
 
 F10 is future packaging work. It includes an executable named
@@ -120,7 +155,7 @@ F10 is implemented by this handoff.
 
 ## Validation performed for this change
 
-- Git base refreshed from `origin/dev` at `2b7b7e8`.
+- Git base refreshed from `origin/dev` at `5fbc5bd`.
 - F00 integrated baseline: 13 tests and Ruff passed in the refreshed `.venv`.
 - F01-001: `.venv/bin/python -m pytest -q` passed with 30 tests, and
   `.venv/bin/ruff check .` passed.
@@ -128,6 +163,9 @@ F10 is implemented by this handoff.
   `.venv/bin/ruff check .` passed.
 - F01-003: `.venv/bin/python -m pytest -q` passed with 78 tests, and
   `.venv/bin/ruff check .` passed.
+- F01-004: `.venv/bin/python -m pytest -q` passed with 108 tests, and
+  `.venv/bin/ruff check .` passed. Special-file rejection includes FIFO
+  records and lock paths without blocking. `git diff --check` passed.
 - `git diff --check` passed. No new dependency or system change is part of the
   task.
 - Dot's live route validation passed with the authorized substitute devices;
@@ -136,7 +174,6 @@ F10 is implemented by this handoff.
 
 ## Owner next action
 
-Review this F01-003 branch and its evidence. If approved, Cristian performs
-the push, pull request, review, and merge into `dev`. A proposed F01-004 is to
-integrate the lifecycle contract with the CLI and define safe cross-process
-handle/persistence behavior, or implement `lr` separately after owner review.
+Review this F01-004 branch and its evidence. If approved, Cristian performs
+the push, pull request, review, and merge into `dev`. Dot must separately
+validate the real CLI lifecycle after explicit authorization.

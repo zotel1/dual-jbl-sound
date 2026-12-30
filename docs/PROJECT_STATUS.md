@@ -9,7 +9,7 @@ mark the motor as functional.
 
 ## Verified repository state
 
-- F00-004 is integrated in `dev` at `4045556` and in `main` at `57a1e62`; the F00-002 foundation commit is `23e987d`.
+- F01-001 is integrated in `dev` at `4c29ca6` and in `main` at `1569b7f`; F00-004 preceded it at `4045556`/`57a1e62`.
 - The MVP lists sinks through `pactl`, validates target selection, and
   persists local configuration.
 - The application now contains pure domain/application contracts and a
@@ -94,7 +94,7 @@ Fakes verify calls and failures without subprocesses, D-Bus, PipeWire, BlueZ, or
 hardware. A route is not considered active because configuration was saved.
 
 F00 local verification on the integrated baseline was 13 tests and Ruff passing.
-F01-001 verification was 30 tests with Ruff passing; F01-002 verification is 43
+F01-001 verification was 30 tests with Ruff passing; F01-002 verification is 49
 full-suite tests with Ruff passing, recorded in the handoff.
 
 ## DJ-F01-002 scope
@@ -111,3 +111,16 @@ sink structures, missing identities, and duplicate identities are typed
 `AudioAdapterError` failures. A valid empty list is successful discovery.
 Start, status, and stop remain explicitly unimplemented; no routing or hardware
 validation was performed.
+
+## DJ-F01-002 real read-only evidence
+
+Dot executed `AudioEngineService(PipeWireAudioAdapter()).discover_outputs()`
+in the authorized Debian user session in read-only mode. It discovered two
+outputs with distinct identities: a safe local label (`Audio output 1`) at
+`s16le 2ch 48000Hz` without a Bluetooth profile, and `WH-CH520` at
+`s16le 2ch 48000Hz` with `device.api=bluez5` and
+`api.bluez5.profile=a2dp-sink`. The G435 was not connected at that moment.
+
+This evidence covers discovery only. No routing, playback, hardware activation,
+or system configuration change occurred, and it does not establish dual-output
+compatibility or synchronization.

@@ -109,6 +109,10 @@ class PipeWireAudioAdapter:
             raise AudioAdapterError(
                 "Could not discover audio outputs: pactl timed out."
             ) from error
+        except UnicodeError as error:
+            raise AudioAdapterError(
+                "Could not discover audio outputs: pactl output was not valid text."
+            ) from error
         except OSError as error:
             raise AudioAdapterError(
                 "Could not discover audio outputs: pactl could not be executed."

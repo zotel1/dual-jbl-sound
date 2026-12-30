@@ -50,7 +50,19 @@ def _payload() -> list[dict[str, Any]]:
             },
         },
         {
-            "name": "bluez_output.two.headset-head-unit",
+            "name": "bluez_output.two.a2dp-sink",
+            "description": "Kitchen speaker",
+            "driver": "PipeWire",
+            "state": "RUNNING",
+            "sample_specification": "s16le 2ch 48000Hz",
+            "properties": {
+                "device.api": "bluez5",
+                "api.bluez5.profile": "a2dp-sink",
+                "api.bluez5.codec": "aac",
+            },
+        },
+        {
+            "name": "bluez_output.three.headset-head-unit",
             "description": "Hands-free headset",
             "driver": "PipeWire",
             "state": "RUNNING",
@@ -85,13 +97,15 @@ def test_discovery_maps_a2dp_hfp_and_local_sinks_with_allowlisted_metadata():
 
     assert [output.identity for output in outputs] == [
         "bluez_output.one.a2dp-sink",
-        "bluez_output.two.headset-head-unit",
+        "bluez_output.two.a2dp-sink",
+        "bluez_output.three.headset-head-unit",
         "alsa_output.local",
     ]
     assert [output.name for output in outputs] == [
         "Living room speaker",
+        "Kitchen speaker",
         "Hands-free headset",
-        "Audio output 3",
+        "Audio output 4",
     ]
     assert outputs[0].metadata == {
         "state": "SUSPENDED",
@@ -210,3 +224,49 @@ def test_unimplemented_route_operations_fail_without_running_commands():
 
     assert output == ()
     assert len(runner.calls) == 1
+
+
+def test_discovery_keeps_two_distinct_a2dp_sinks_and_hfp_sink():
+    """Expose two A2DP identities alongside HFP without profile filtering."""
+    adapter, _ = _adapter(_payload())
+
+    outputs = adapter.discover_outputs()
+    profiles = [output.metadata.get("api.bluez5.profile") for output in outputs]
+
+    assert profiles.count("a2dp-sink") == 2
+    assert "headset-head-unit" in profiles
+    a2dp_identities = {
+        output.identity
+        for output in outputs
+        if output.metadata.get("api.bluez5.profile") == "a2dp-sink"
+    }
+    assert len(a2dp_identities) == 2
+
+
+def test_discovery_uses_safe_defaults_when_description_and_properties_are_absent():
+    """Use local labels and empty metadata for sparse valid sink objects."""
+    adapter, _ = _adapter([{"name": "sparse-one"}, {"name": "sparse-two"}])
+
+    outputs = adapter.discover_outputs()
+
+    assert [output.name for output in outputs] == ["Audio output 1", "Audio output 2"]
+    assert all(output.metadata == {} for output in outputs)
+
+
+def test_discovery_maps_decode_failure_without_exposing_bytes():
+    """Map invalid subprocess text decoding to a safe adapter error."""
+    decode_error = UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+    runner = FakeRunner(error=decode_error)
+    adapter = PipeWireAudioAdapter(runner=runner)
+
+    with pytest.raises(AudioAdapterError, match="not valid text") as error:
+        adapter.discover_outputs()
+
+    assert "\xff" not in str(error.value)
+
+
+@pytest.mark.parametrize("timeout", [0, -1, 30.1])
+def test_adapter_rejects_invalid_timeout(timeout):
+    """Reject non-positive and unbounded discovery timeouts."""
+    with pytest.raises(ValueError, match="timeout_seconds"):
+        PipeWireAudioAdapter(runner=FakeRunner(), timeout_seconds=timeout)

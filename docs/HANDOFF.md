@@ -57,6 +57,18 @@ work.
 F01-002 is pending review. No physical devices, playback, routing, or system
 configuration were touched.
 
+## F01-002 read-only runtime evidence
+
+Dot ran `AudioEngineService(PipeWireAudioAdapter()).discover_outputs()` in the
+Debian user session. It found two distinct outputs: a safe local `Audio output
+1` label at `s16le 2ch 48000Hz` without a Bluetooth profile, and `WH-CH520` at
+`s16le 2ch 48000Hz` with `bluez5` and `a2dp-sink` metadata. The G435 was not
+connected during that observation.
+
+No routing, playback, hardware activation, or system configuration change was
+performed. The observation validates read-only discovery only, not dual-output
+compatibility, audibility, or synchronization.
+
 ## F10 boundary
 
 F10 is future packaging work. It includes an executable named
@@ -69,11 +81,11 @@ F10 is implemented by this handoff.
 
 ## Validation performed for this change
 
-- Git base refreshed from `origin/dev` at `4045556`.
+- Git base refreshed from `origin/dev` at `4c29ca6`.
 - F00 integrated baseline: 13 tests and Ruff passed in the refreshed `.venv`.
 - F01-001: `.venv/bin/python -m pytest -q` passed with 30 tests, and
   `.venv/bin/ruff check .` passed.
-- F01-002: `.venv/bin/python -m pytest -q` passed with 43 tests, and
+- F01-002: `.venv/bin/python -m pytest -q` passed with 49 tests, and
   `.venv/bin/ruff check .` passed.
 - `git diff --check` passed. No new dependency or system change is part of the
   task.

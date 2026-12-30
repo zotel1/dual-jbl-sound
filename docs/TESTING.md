@@ -10,6 +10,8 @@ They cover:
 - configuration serialization and invalid data;
 - adapter command construction and parsing;
 - application-service success and error paths;
+- cross-process route session serialization, ownership restoration, locking,
+  and CLI lifecycle errors;
 - API validation and authorization once the API exists.
 
 ## Integration tests

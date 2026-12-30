@@ -52,9 +52,17 @@ class RouteRequest:
     mode: RouteMode
 
     def __post_init__(self) -> None:
-        """Reject wrong destination counts and duplicated identities."""
+        """Normalize valid modes and freeze destinations before validation."""
+        object.__setattr__(self, "destinations", tuple(self.destinations))
         if len(self.destinations) != 2:
             raise InvalidRouteError("A route requires exactly two destinations.")
+        try:
+            mode = RouteMode(self.mode)
+        except (TypeError, ValueError) as error:
+            raise InvalidRouteError(
+                f"Unsupported route mode: {self.mode!r}. Use 'mono' or 'lr'."
+            ) from error
+        object.__setattr__(self, "mode", mode)
         identities = [output.identity for output in self.destinations]
         if len(set(identities)) != 2:
             raise InvalidRouteError("Route destinations must have distinct identities.")

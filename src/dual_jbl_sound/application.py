@@ -17,6 +17,10 @@ class RouteLifecycleError(RuntimeError):
     """Indicate that an adapter could not complete a route lifecycle action."""
 
 
+class OutputDiscoveryError(RouteLifecycleError):
+    """Indicate that the adapter could not discover current audio outputs."""
+
+
 class AudioEngineService:
     """Coordinate route selection and lifecycle operations through an adapter."""
 
@@ -25,8 +29,11 @@ class AudioEngineService:
         self._adapter = adapter
 
     def discover_outputs(self) -> tuple[AudioOutput, ...]:
-        """Return the adapter's current output snapshot."""
-        return tuple(self._adapter.discover_outputs())
+        """Return the adapter's current output snapshot or a typed failure."""
+        try:
+            return tuple(self._adapter.discover_outputs())
+        except Exception as error:
+            raise OutputDiscoveryError(f"Could not discover audio outputs: {error}") from error
 
     def prepare_route(
         self,

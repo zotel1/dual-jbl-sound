@@ -52,13 +52,13 @@ def _match_one(targets: Sequence[Target], query: str) -> Target:
 
 
 def select_targets(
-    targets: Sequence[Target],
+    sinks: Sequence[Target],
     left_query: str,
     right_query: str,
 ) -> tuple[Target, Target]:
     """Resolve two target queries and reject duplicate identities."""
-    left = _match_one(targets, left_query)
-    right = _match_one(targets, right_query)
+    left = _match_one(sinks, left_query)
+    right = _match_one(sinks, right_query)
 
     if _identity(left) == _identity(right):
         raise TargetSelectionError("Left and right targets must be different sinks.")

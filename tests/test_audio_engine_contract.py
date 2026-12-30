@@ -4,7 +4,11 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from dual_jbl_sound.application import AudioEngineService, RouteLifecycleError
+from dual_jbl_sound.application import (
+    AudioEngineService,
+    OutputDiscoveryError,
+    RouteLifecycleError,
+)
 from dual_jbl_sound.domain import (
     AudioOutput,
     InvalidRouteError,
@@ -29,6 +33,7 @@ class FakeAudioAdapter:
     outputs: tuple[AudioOutput, ...]
     handle: RouteHandle = field(default_factory=lambda: RouteHandle("fake-route"))
     status: RouteStatus = RouteStatus.ACTIVE
+    discover_error: Exception | None = None
     start_error: Exception | None = None
     status_error: Exception | None = None
     stop_error: Exception | None = None
@@ -36,7 +41,9 @@ class FakeAudioAdapter:
     stopped_handles: list[RouteHandle] = field(default_factory=list)
 
     def discover_outputs(self) -> tuple[AudioOutput, ...]:
-        """Return the configured output snapshot."""
+        """Return the configured output snapshot or raise its failure."""
+        if self.discover_error:
+            raise self.discover_error
         return self.outputs
 
     def start_route(self, request: RouteRequest) -> RouteHandle:
@@ -61,12 +68,12 @@ class FakeAudioAdapter:
 
 
 def test_route_request_accepts_mono_and_lr_modes():
-    """Allow both planned routing modes with exactly two outputs."""
+    """Allow enum values and valid strings for both planned routing modes."""
     first = _output("one")
     second = _output("two")
 
     assert RouteRequest((first, second), RouteMode.MONO).mode is RouteMode.MONO
-    assert RouteRequest((first, second), RouteMode.LR).mode is RouteMode.LR
+    assert RouteRequest((first, second), "lr").mode is RouteMode.LR
 
 
 @pytest.mark.parametrize(
@@ -83,11 +90,36 @@ def test_route_request_rejects_invalid_destinations(destinations):
         RouteRequest(destinations, RouteMode.MONO)
 
 
+def test_route_request_rejects_unknown_mode_before_adapter_use():
+    """Reject unsupported mode strings with a typed domain error."""
+    with pytest.raises(InvalidRouteError, match="Unsupported route mode"):
+        RouteRequest((_output("one"), _output("two")), "bogus")
+
+
+def test_route_request_freezes_mutable_destinations():
+    """Prevent caller mutations from changing an already validated plan."""
+    destinations = [_output("one"), _output("two")]
+    request = RouteRequest(destinations, RouteMode.MONO)
+
+    destinations.pop()
+
+    assert request.destinations == (destinations[0], _output("two"))
+
+
 def test_target_selection_supports_domain_outputs():
     """Reuse exact and substring selection for domain output models."""
     outputs = (_output("one", "bluez-one"), _output("two", "bluez-two"))
 
     first, second = select_targets(outputs, "bluez-one", "two")
+
+    assert (first.identity, second.identity) == ("one", "two")
+
+
+def test_target_selection_preserves_sinks_keyword():
+    """Keep the legacy public keyword name for callers and CLI adapters."""
+    outputs = (_output("one"), _output("two"))
+
+    first, second = select_targets(sinks=outputs, left_query="one", right_query="two")
 
     assert (first.identity, second.identity) == ("one", "two")
 
@@ -168,3 +200,17 @@ def test_service_preserves_failed_status_from_adapter():
     service = AudioEngineService(adapter)
 
     assert service.route_status(adapter.handle) is RouteStatus.FAILED
+
+
+def test_service_wraps_discovery_failure_without_starting():
+    """Expose typed discovery failure and never call start after discovery fails."""
+    adapter = FakeAudioAdapter(
+        (_output("one"), _output("two")),
+        discover_error=AudioAdapterError("discovery failed"),
+    )
+    service = AudioEngineService(adapter)
+
+    with pytest.raises(OutputDiscoveryError, match="Could not discover"):
+        service.start_route(RouteMode.MONO, "one", "two")
+
+    assert adapter.started_requests == []

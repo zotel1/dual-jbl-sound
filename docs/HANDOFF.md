@@ -53,7 +53,7 @@ F10 is implemented by this handoff.
 
 - Git base refreshed from `origin/dev` at `4045556`.
 - F00 integrated baseline: 13 tests and Ruff passed in the refreshed `.venv`.
-- F01-001: `.venv/bin/python -m pytest -q` passed with 26 tests, and
+- F01-001: `.venv/bin/python -m pytest -q` passed with 30 tests, and
   `.venv/bin/ruff check .` passed.
 - `git diff --check` passed. No new dependency or system change is part of the
   task.

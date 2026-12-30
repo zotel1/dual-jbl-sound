@@ -211,15 +211,15 @@ def test_unimplemented_route_operations_fail_without_running_commands():
             AudioOutput("one", "One"),
             AudioOutput("two", "Two"),
         ),
-        RouteMode.MONO,
+        RouteMode.LR,
     )
     handle = RouteHandle("opaque")
 
     with pytest.raises(AudioAdapterError, match="not implemented"):
         adapter.start_route(request)
-    with pytest.raises(AudioAdapterError, match="not implemented"):
+    with pytest.raises(AudioAdapterError, match="Unknown or unowned"):
         adapter.get_route_status(handle)
-    with pytest.raises(AudioAdapterError, match="not implemented"):
+    with pytest.raises(AudioAdapterError, match="Unknown or unowned"):
         adapter.stop_route(handle)
 
     assert output == ()

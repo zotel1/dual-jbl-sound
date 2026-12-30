@@ -2,10 +2,10 @@
 
 ## Purpose
 
-This handoff records the transition from integrated F01-001 contracts to
-DJ-F01-002. The current branch adds only read-only PipeWire/PulseAudio sink
-discovery through `pactl` and hermetic adapter tests; it does not implement
-routing or touch hardware.
+This handoff records the transition from integrated F01-002 discovery to
+DJ-F01-003. The current branch adds a fake-verifiable temporary mono route
+lifecycle over `pactl`; it does not run routing commands, touch hardware, or
+claim physical audio behavior.
 
 ## Completed in F00
 
@@ -41,7 +41,7 @@ The contract is integrated. Real routing and hardware evidence remain future
 work.
 
 
-## DJ-F01-002 discovery adapter
+## DJ-F01-002 discovery adapter (integrated)
 
 - Uses only `pactl -f json list sinks` through an injected, timeout-bounded
   runner with `shell=False`.
@@ -51,11 +51,11 @@ work.
   other sink profiles without manufacturer assumptions.
 - Fails explicitly for command, timeout, JSON, shape, missing-identity, and
   duplicate-identity errors. A successful empty list is valid.
-- Route start, status, and stop remain unimplemented and fail with
-  `AudioAdapterError`.
+- Discovery is read-only; route lifecycle is implemented separately in
+  F01-003 with explicit ownership checks.
 
-F01-002 is pending review. No physical devices, playback, routing, or system
-configuration were touched.
+F01-002 is integrated. No physical devices, playback, routing, or system
+configuration were touched by that work unit.
 
 ## F01-002 read-only runtime evidence
 
@@ -69,6 +69,25 @@ No routing, playback, hardware activation, or system configuration change was
 performed. The observation validates read-only discovery only, not dual-output
 compatibility, audibility, or synchronization.
 
+## DJ-F01-003 temporary mono route
+
+- Uses `module-combine-sink` with exact `sinks=<identity1>,<identity2>`,
+  `channels=2`, and `channel_map=front-left,front-right`; the same stereo signal
+  is duplicated to both destinations.
+- Uses only a generated `dual_jbl_sound_` sink name and an in-memory opaque
+  handle; numeric sink/module IDs are never persisted.
+- Revalidates destinations immediately before loading, rejects unsafe identities,
+  rejects non-A2DP Bluetooth profiles, and allows local outputs.
+- Reads the default sink before/after, verifies exact module ownership and sink
+  materialization, and cleans only unequivocal partial routes.
+- Status requires the owned module, virtual sink, and both destinations. Stop
+  verifies unload and supports idempotent known stops.
+- `lr` is explicitly unsupported; latency, volume, and acoustic synchronization
+  are not implemented.
+
+The implementation is pending review and is covered only by fake runners. No
+real route was created in this task.
+
 ## F10 boundary
 
 F10 is future packaging work. It includes an executable named
@@ -81,11 +100,13 @@ F10 is implemented by this handoff.
 
 ## Validation performed for this change
 
-- Git base refreshed from `origin/dev` at `4c29ca6`.
+- Git base refreshed from `origin/dev` at `2b7b7e8`.
 - F00 integrated baseline: 13 tests and Ruff passed in the refreshed `.venv`.
 - F01-001: `.venv/bin/python -m pytest -q` passed with 30 tests, and
   `.venv/bin/ruff check .` passed.
 - F01-002: `.venv/bin/python -m pytest -q` passed with 49 tests, and
+  `.venv/bin/ruff check .` passed.
+- F01-003: `.venv/bin/python -m pytest -q` passed with 68 tests, and
   `.venv/bin/ruff check .` passed.
 - `git diff --check` passed. No new dependency or system change is part of the
   task.
@@ -94,6 +115,7 @@ F10 is implemented by this handoff.
 
 ## Owner next action
 
-Review this F01-002 branch and its evidence. If approved, Cristian performs
-the push, pull request, review, and merge into `dev`. The next work unit may
-implement routing only after this adapter contract is accepted.
+Review this F01-003 branch and its evidence. If approved, Cristian performs
+the push, pull request, review, and merge into `dev`. Dot must perform the
+separate authorized real-route validation before any physical compatibility
+claim.

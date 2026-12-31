@@ -77,8 +77,9 @@
 
 - Gated foreground Shairport Sync supervisor mechanism with private ephemeral
   configuration, secret-free argv/diagnostics, separate stdout PCM and stderr,
-  initial-PCM startup ordering, cancellation, child supervision, and owned
-  bridge cleanup.
+  initial-PCM startup ordering, repeated gate/route health checks, cancellation,
+  child supervision, unique per-run config directories, and owned bridge-first
+  cleanup.
 
 ### Limits
 

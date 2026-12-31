@@ -243,7 +243,9 @@ With a verified gate, the supervisor writes an ephemeral 0700/0600 config,
 keeps the password out of argv/logs, launches the receiver with stdout PCM and
 independent stderr, waits for initial PCM before creating the owned bridge,
 and supervises cancellation, EOF, child failure, route loss, and deterministic
-cleanup. It never stops an existing route. The implementation is covered by
+cleanup. Each run has a unique config directory, rechecks gate/route health
+during waits, closes owned pipes, and cleans bridge before receiver before
+config. It never stops an existing route. The implementation is covered by
 fake-process and pipe tests only; no receiver or network listener was started.
 
 ## DJ-F02-001 route volume scope

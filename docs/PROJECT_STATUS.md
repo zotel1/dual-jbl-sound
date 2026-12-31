@@ -78,7 +78,10 @@ configuration under a private runtime directory (0700/0600), keeps the
 password out of argv and diagnostics, starts Shairport with stdout PCM and
 separate bounded stderr, waits for initial PCM before starting the owned
 PipeWire bridge, and handles cancellation, EOF, child failure, route loss, and
-cleanup of only its own children. It does not stop an existing route.
+cleanup of only its own children. Each execution receives a unique config
+directory and cleanup runs in bridge, receiver, then config order without
+overwriting pre-existing files. Gate and route health are rechecked during
+waits; it does not stop an existing route.
 
 Tests use fake processes, pipes, config directories, and bridges only. No
 receiver, mDNS advertisement, listener, LAN traffic, hardware, or service was

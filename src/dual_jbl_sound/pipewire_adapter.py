@@ -12,6 +12,7 @@ from dual_jbl_sound.domain import AudioOutput
 from dual_jbl_sound.pipewire_lr import PipeWireLRRouteMixin
 from dual_jbl_sound.pipewire_routes import PipeWireRouteLifecycleMixin
 from dual_jbl_sound.pipewire_session import PipeWireSessionMixin
+from dual_jbl_sound.pipewire_volume import PipeWireVolumeMixin
 from dual_jbl_sound.ports import AudioAdapterError
 
 
@@ -32,7 +33,10 @@ class CommandRunner(Protocol):
 
 
 class PipeWireAudioAdapter(
-    PipeWireLRRouteMixin, PipeWireRouteLifecycleMixin, PipeWireSessionMixin
+    PipeWireVolumeMixin,
+    PipeWireLRRouteMixin,
+    PipeWireRouteLifecycleMixin,
+    PipeWireSessionMixin,
 ):
     """Discover sinks and own temporary mono combine-sink routes."""
 

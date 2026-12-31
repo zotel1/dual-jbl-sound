@@ -15,6 +15,25 @@ class RouteMode(StrEnum):
     LR = "lr"
 
 
+class RouteOutputRole(StrEnum):
+    """Identify the first or second destination of an ordered route."""
+
+    A = "a"
+    B = "b"
+
+
+@dataclass(frozen=True)
+class VolumePercent:
+    """Represent one bounded playback-stream volume percentage."""
+
+    value: int
+
+    def __post_init__(self) -> None:
+        """Reject booleans, non-integers, and values outside 0–100 percent."""
+        if type(self.value) is not int or not 0 <= self.value <= 100:
+            raise ValueError("Volume percentage must be an integer from 0 to 100.")
+
+
 class RouteStatus(StrEnum):
     """Represent the minimum observable lifecycle state of a route."""
 

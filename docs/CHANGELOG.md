@@ -171,13 +171,24 @@
 - Added a dry-run-only CLI entry point; live execution cannot bypass injected
   containment, route, supervisor, or default-sink dependencies.
 
+### Verified evidence
+
+- Recorded one owner-authorized real hotspot trial on `8d2e78f` with temporary,
+  hash-verified extraction of official Debian Shairport Sync 4.3.7-1 and a
+  manually operated temporary containment guard. Two A2DP substitutes ran in
+  mono at 300 ms; the successful 60-second attempt transferred 10,960,896 input
+  bytes and 10,895,360 output bytes at approximately 176,400 B/s. Both outputs
+  were reported audible, but brief cuts remained. Cleanup preserved
+  STOPPED/default state.
+
 ### Limits
 
 - No receiver, audio, network, firewall, microphone, Bluetooth, or hardware
-  test was run. The repository does not provide the privileged containment
-  wrapper; the operator must supply and verify it separately. The harness is
-  protocol preparation only; physical acceptance and root-cause diagnosis
-  remain open.
+  test is automated by the repository. The real trial was owner-operated and
+  required the external containment wrapper; it did not establish
+  synchronization, acoustic latency, or root cause. Brief cuts remained, so
+  physical acceptance and diagnosis remain open. No private addresses,
+  credentials, raw logs, or recordings are retained.
 
 ## Unreleased — DJ-F02-003
 

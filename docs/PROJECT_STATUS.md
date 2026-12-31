@@ -211,6 +211,19 @@ receiver failure does not claim cleanup success. The CLI is
 dry-run only; live dependencies must be injected. No receiver, audio, network,
 firewall, microphone, or hardware test was run.
 
+An owner-authorized real hotspot trial was subsequently completed on
+`8d2e78f` with the official Debian Shairport Sync 4.3.7-1 archive extracted
+temporarily and hash-verified, without installation. A manually operated,
+temporary nftables guard restricted the authorized peer and test ports and was
+revalidated through a fresh root-owned snapshot. With G435 and WH-CH520
+substitutes, mono mode, and 300 ms stream-local latency, the first attempt had
+no PCM and stopped safely; the second completed 60 seconds after a compliant
+temporary password was entered. It transferred 10,960,896 input bytes and
+10,895,360 output bytes, with 43 samples and approximately 176,400 B/s steady
+flow. Both outputs were reported audible by the owner, but brief cuts remained.
+This does not establish synchronization, acoustic latency, or a root cause.
+Cleanup preserved STOPPED/default state; no microphone or recording was used.
+
 ## Verified repository state
 
 - F01-005 is integrated in `dev` at `1dfa3a45105f4f79dfa7f6cd06d37117b0893605`

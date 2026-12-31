@@ -389,9 +389,25 @@ operator must clean its process group before removing the guard.
 The command-line entry point intentionally supports only `--dry-run`; live
 execution requires dependency injection so an operator cannot bypass the
 containment gate. No receiver, audio, network, hardware, microphone, or host
-firewall test was run for F03-008. A future trial should use a user-provided
+firewall test is automated by the repository for F03-008. A future trial should use a user-provided
 or synthetic source, 60 seconds at 300 ms first, 500 ms only for comparison,
 manual cut markers, and a separate local-route control.
+
+Cristian later authorized and completed one real hotspot trial on commit
+`8d2e78f`, using the official Debian Shairport Sync 4.3.7-1 archive and
+temporarily extracted dependencies whose hashes were verified; nothing was
+installed. The owner manually operated a temporary nftables guard restricted
+to the authorized phone peer and test ports, with a fresh root-owned snapshot
+revalidated by the gate. With G435 and WH-CH520 substitutes in mono at 300 ms,
+the first attempt produced no PCM and was safely stopped. A second attempt
+completed the 60-second capture after the owner supplied a compliant temporary
+password: 10,960,896 input bytes, 10,895,360 output bytes, 43 numeric samples,
+and approximately 176,400 B/s steady flow. The remaining 65,536 bytes were
+prefetch data at planned cancellation. Receiver, route, guard, and default
+state were cleaned and preserved. The owner heard both outputs with less
+invasive but still present brief cuts; this is not synchronization, acoustic
+latency, or root-cause proof. No microphone or recording was used, and no
+private addresses, credentials, raw logs, or identities are recorded here.
 
 ## DJ-F02-001 route volume scope
 

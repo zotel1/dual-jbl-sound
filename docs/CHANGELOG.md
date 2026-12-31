@@ -159,6 +159,22 @@
 - All isolated runs cleaned up their resources and preserved STOPPED/default
   state. Real AirPlay and physical validation remain separate work.
 
+## Unreleased — DJ-F03-009
+
+### Added
+
+- Documented a single-output control protocol that reuses the existing owned
+  PCM bridge and exact `pw-play` target without changing the dual-output product
+  contract. The local WH-CH520 control was already observed for 60 seconds with
+  10,584,000 bytes written, exit 0, no cork, and clean STOPPED/default state;
+  AirPlay comparison remains pending.
+
+### Limits
+
+- This is documentation and protocol preparation only. It does not add a
+  production single-output mode or claim AirPlay, synchronization, or physical
+  compatibility.
+
 ## Unreleased — DJ-F03-008
 
 ### Added

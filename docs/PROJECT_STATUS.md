@@ -232,6 +232,26 @@ STOPPED/default state, with no test listener, guard directory, receiver, mic,
 or recording remaining. A 60-second local mono synthetic control awaits owner
 authorization.
 
+## DJ-F03-009 single-output control
+
+The next diagnostic compares AirPlay to one exact A2DP sink without changing
+the product's two-destination contract. The reusable path is the existing
+`OwnedPcmBridge` plus `PipeWireBridgeGraph`: native `pw-play` receives the
+synthetic S16LE stereo 44.1 kHz stream and targets only the selected sink with
+no-reconnect/no-fallback properties. A test-only target must verify exact sink
+ownership, the process and FL/FR links, route loss, and cleanup; it must never
+fall back to the default sink.
+
+The local control was already validated directly to WH-CH520, without AirPlay
+or a dual route: 60 seconds, 10,584,000 bytes written, exact target, exit 0,
+no cork, STOPPED cleanup, and default preserved. Cristian reported no cuts.
+This is a single-output control and not evidence of AirPlay or synchronization.
+
+The pending AirPlay trial will use the existing receiver supervisor, prefetch,
+containment gate, 300 ms stream-local latency, and aggregate diagnostics with
+the same synthetic source and duration. No code or production contract is
+changed by this protocol; no physical receiver test is included here.
+
 ## Verified repository state
 
 - F01-005 is integrated in `dev` at `1dfa3a45105f4f79dfa7f6cd06d37117b0893605`

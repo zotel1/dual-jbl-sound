@@ -418,6 +418,34 @@ prefetch starvation in this run only. No test listener, guard directory, or
 receiver process remained after stop. A 60-second local mono synthetic control
 is still pending explicit owner authorization.
 
+### DJ-F03-009 single-output control protocol
+
+This unit does not change the product's two-destination route contract or add a
+production single-output mode. The control is a temporary, exact single-sink
+comparison: native `pw-play` receives the same S16LE stereo 44.1 kHz synthetic
+source and targets one selected A2DP sink with `node.dont-reconnect=true` and
+`node.dont-fallback=true`. The existing `OwnedPcmBridge` and
+`PipeWireBridgeGraph` ownership checks are the reusable safety boundary; a
+test-only target must prove the exact sink, process, FL/FR links, route/session
+ownership, and cleanup before reporting success. No fallback by name or
+default sink is allowed.
+
+The comparable local control was already run directly to WH-CH520 without
+AirPlay or the dual route: 60 seconds of low-level 440 Hz synthetic stereo
+PCM, 10,584,000 bytes written, exit 0, exact target observed, no cork, default
+preserved, and STOPPED cleanup. Cristian reported no cuts. This is a single
+output local control only; it proves neither synchronization nor AirPlay
+behavior.
+
+The pending AirPlay comparison should reuse the existing supervisor, PCM
+prefetch, stream-local 300 ms setting, containment gate, and numeric
+`PcmStreamDiagnostics`, but direct stdout into only the exact Sony target. Run
+the local control and AirPlay control with the same synthetic source and
+duration, retain only aggregate metrics, and report target loss, cleanup,
+default preservation, and any user-observed cuts separately. No second device
+should be implied, and no receiver, mDNS, firewall, microphone, or physical
+trial is part of this documentation-only unit.
+
 ## DJ-F02-001 route volume scope
 
 F02-001 is the first authorized F02 work unit. It adds only typed application

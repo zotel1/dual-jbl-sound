@@ -12,6 +12,9 @@
 
 - Profiles are not auto-applied; mono volume, latency, physical audibility, and
   synchronization remain outside this work unit.
+- Recorded isolated CLI/profile validation, including safe missing-name
+  handling, protected legacy configuration, explicit apply, and the distinction
+  between named profiles and native PipeWire stream restoration.
 
 ## Unreleased — DJ-F02-001
 

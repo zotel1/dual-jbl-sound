@@ -242,6 +242,21 @@ no device identities, MAC addresses, or ephemeral IDs and are stored as
 holds the route lock, validates both values, and attempts to restore attempted
 outputs if B fails; the two `pactl` changes are not atomic.
 
+Dot validated the CLI in an isolated virtual-only PipeWire 1.4.2/WirePlumber
+0.5.8 session with a temporary `XDG_CONFIG_HOME`. Independent processes
+started an L/R route, read 100/100, set 70/25, saved and showed profile
+`audit`, rejected duplicate save without changing the file, and explicitly
+applied the profile after other values had been set. Profile directory, file,
+and lock permissions were 0700/0600; a legacy `config.json` sentinel was
+unchanged. Invalid names and missing profiles were rejected without creating
+configuration state, and show worked without an active route.
+
+PipeWire/WirePlumber restored the last stream values (15/90) when a new route
+was started; this came from native policy restoration, not from the named
+profile, which was not auto-applied. The explicit apply then restored 70/25.
+This validates CLI/profile behavior only: no physical hardware, audibility,
+latency, synchronization, or mono-volume behavior was tested.
+
 The session record lives under `$XDG_RUNTIME_DIR/dual-jbl-sound/`, requires a
 user-owned 0700 directory and 0600 record/lock files, uses a non-blocking
 `fcntl.flock` on a stable lock inode, and is atomically replaced. Record and

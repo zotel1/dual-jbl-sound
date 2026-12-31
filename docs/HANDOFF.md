@@ -249,6 +249,18 @@ restored only when the same owned route permits verified writes; otherwise the
 command reports that rollback could not be verified. No profile is auto-applied,
 and mono volume remains unsupported.
 
+Dot validated this CLI/profile flow in an isolated virtual-only PipeWire
+1.4.2/WirePlumber 0.5.8 session with temporary configuration state. Independent
+processes rejected missing profiles and unsafe names without creating the
+configuration directory, started an L/R route, saved/showed profile `audit`
+with 70/25, rejected duplicate save without altering the file, and explicitly
+applied the profile after changing the route to 15/90. Directory, file, and
+lock permissions were 0700/0600; a legacy `config.json` sentinel was unchanged.
+After stopping and starting a new route, PipeWire/WirePlumber restored 15/90
+from its own native stream policy rather than auto-applying the named profile;
+explicit apply restored 70/25. This is virtual CLI/profile evidence only, not
+physical or acoustic validation.
+
 ## F10 boundary
 
 F10 is future packaging work. It includes an executable named

@@ -63,5 +63,10 @@ L/R activas; no cambia volumen físico/global, mute ni el sink predeterminado.
 L/R tiene validación virtual y de transporte, pero no implica sincronización ni
 audibilidad física.
 
+Los perfiles nombrados no se aplican automáticamente. PipeWire/WirePlumber
+puede restaurar el último volumen de sus streams al crear una ruta nueva; ese
+valor pertenece a la política nativa y no al perfil guardado. Usá `profile
+apply` para aplicar explícitamente los valores A/B.
+
 La arquitectura, los requisitos, la estrategia de pruebas y el flujo de Git
 están documentados en `docs/`.

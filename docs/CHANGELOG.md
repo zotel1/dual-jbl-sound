@@ -87,6 +87,22 @@
   independently verified. No receiver, mDNS, LAN, hardware, or service was
   started; iPhone/AirPlay validation remains pending.
 
+## Unreleased — DJ-F03-005
+
+### Added
+
+- Pure nftables containment plan and read-only fail-closed gate for a future
+  owner-operated hotspot test, including exact interface/peer/local checks,
+  bounded TCP/UDP rules, IPv6 drops, and no-Avahi/no-flush boundaries.
+
+### Limits
+
+- No firewall command, sudo/root helper, receiver, mDNS, LAN, or hardware was
+  used. The owner must verify hotspot identity, addresses, free ports, and a
+  reversible privileged operation before any real containment test. The plan
+  covers only the declared classic TCP/UDP sockets; additional sockets require
+  an explicit plan update.
+
 ## Unreleased — DJ-F02-003
 
 ### Added

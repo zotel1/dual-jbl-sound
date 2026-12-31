@@ -248,6 +248,25 @@ during waits, closes owned pipes, and cleans bridge before receiver before
 config. It never stops an existing route. The implementation is covered by
 fake-process and pipe tests only; no receiver or network listener was started.
 
+### DJ-F03-005 containment preparation
+
+The containment design is pure and read-only by default. It renders one
+unique owned nftables `inet` table and input chain with policy accept, four
+exact rules for the Shairport TCP/UDP ports, and no flush or changes to other
+tables/Avahi. IPv4 accepts require the exact interface, peer source, and local
+destination; the same ports are dropped for other paths, including IPv6. The
+gate reads the exact table and chain plus `ip -j` interface/address/peer-route
+snapshots through fixed absolute commands and revalidates them on each check.
+
+No automatic sudo/root helper, firewall mutation, LAN listener, or CLI bypass
+exists. Before a future authorized run, Cristian must verify the hotspot is
+the iPhone hotspot, identify the exact peer/local addresses and interfaces,
+confirm the exclusive ports are free, and choose a temporary privileged
+firewall mechanism with rollback. Stop the receiver before removing the owned
+barrier. No real containment or AirPlay validation has occurred in this task.
+The plan covers only the declared Shairport classic TCP/UDP sockets; any
+additional socket must be added explicitly and re-verified.
+
 ## DJ-F02-001 route volume scope
 
 F02-001 is the first authorized F02 work unit. It adds only typed application

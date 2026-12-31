@@ -24,8 +24,11 @@ class RouteManager(Protocol):
     def start(self, mode: RouteMode, first_query: str, second_query: str) -> StartedRoute:
         """Start one owned route using display-name queries."""
 
-    def stop(self) -> object:
-        """Stop only the currently owned route."""
+    def bridge_target(self) -> BridgeTarget:
+        """Return the currently active route target under the session lock."""
+
+    def stop_owned(self, expected: BridgeTarget) -> object:
+        """Stop only the exact route target captured by this harness."""
 
 
 class Supervisor(Protocol):
@@ -44,17 +47,31 @@ class SupervisorFactory(Protocol):
         diagnostics: PcmStreamDiagnostics,
         latency_ms: int,
         password: str,
+        containment_gate: AirPlayContainmentGate,
     ) -> Supervisor:
         """Return a supervisor whose dependencies were injected by the caller."""
 
 
 @dataclass(frozen=True)
 class DiagnosticReport:
-    """Contain only numeric snapshots and safe lifecycle facts."""
+    """Contain only numeric samples and safe lifecycle facts."""
 
-    snapshots: tuple[PcmDiagnosticsSnapshot, ...]
+    samples: tuple[DiagnosticSample, ...]
+    status: str
     receiver_error: str | None
+    audio_observed: bool
     default_preserved: bool
+    cleanup_succeeded: bool
+
+
+@dataclass(frozen=True)
+class DiagnosticSample:
+    """Contain one timestamped aggregate sample and input/output deltas."""
+
+    elapsed_seconds: float
+    snapshot: PcmDiagnosticsSnapshot
+    input_delta: int
+    output_delta: int
 
 
 class PhysicalDiagnosticError(RuntimeError):
@@ -71,40 +88,57 @@ class PhysicalDiagnosticRunner:
         containment_gate: AirPlayContainmentGate,
         supervisor_factory: SupervisorFactory,
         read_default_sink: Callable[[], str],
+        verify_session_scope: Callable[[], None],
         display_password: Callable[[str], None] = print,
         password_factory: Callable[[], str] = lambda: secrets.token_urlsafe(18),
         clock: Callable[[], float] = time.monotonic,
         monitor_interval: float = 2.0,
+        startup_timeout_seconds: float = 30.0,
     ) -> None:
         """Inject all operating-system boundaries and bounded monitor timing."""
-        if not 2 <= monitor_interval <= 5:
+        if not 2 <= monitor_interval <= 5 or not 1 <= startup_timeout_seconds <= 60:
             raise ValueError("monitor_interval must be between 2 and 5 seconds.")
         self._discover_outputs = discover_outputs
         self._route_manager = route_manager
         self._gate = containment_gate
         self._supervisor_factory = supervisor_factory
         self._read_default_sink = read_default_sink
+        self._verify_session_scope = verify_session_scope
         self._display_password = display_password
         self._password_factory = password_factory
         self._clock = clock
         self._monitor_interval = monitor_interval
+        self._startup_timeout_seconds = startup_timeout_seconds
 
     def run(
         self,
         left_name: str,
         right_name: str,
+        mode: RouteMode = RouteMode.MONO,
         latency_ms: int = 300,
         duration_seconds: float = 60.0,
         cancelled: Callable[[], bool] = lambda: False,
     ) -> DiagnosticReport:
         """Run one exact-name L/R trial and clean only its owned route."""
-        self._validate_parameters(left_name, right_name, latency_ms, duration_seconds)
+        self._validate_parameters(left_name, right_name, mode, latency_ms, duration_seconds)
+        self._verify_session_scope()
         if not self._gate.verified():
             raise PhysicalDiagnosticError("Fresh network containment is not verified.")
         self._validate_a2dp_targets(left_name, right_name)
         default_before = self._read_default_sink()
-        started = self._route_manager.start(RouteMode.LR, left_name, right_name)
-        target = BridgeTarget(str(started.handle), started.sink_name, RouteMode.LR.value)
+        started = self._route_manager.start(mode, left_name, right_name)
+        expected_started = BridgeTarget(started.handle.value, started.sink_name, mode.value)
+        target = self._route_manager.bridge_target()
+        if target != expected_started:
+            try:
+                self._route_manager.stop_owned(expected_started)
+            except Exception as error:
+                raise PhysicalDiagnosticError(
+                    "Started route ownership was ambiguous; external cleanup is required."
+                ) from error
+            raise PhysicalDiagnosticError(
+                "Started route ownership did not match the session target."
+            )
         diagnostics = PcmStreamDiagnostics(clock=self._clock)
         try:
             password = self._password_factory()
@@ -112,46 +146,105 @@ class PhysicalDiagnosticRunner:
                 raise PhysicalDiagnosticError("Generated diagnostic password is invalid.")
             self._display_password(password)
         except Exception:
-            self._route_manager.stop()
+            self._route_manager.stop_owned(target)
             raise
         stop_event = threading.Event()
-        snapshots: list[PcmDiagnosticsSnapshot] = []
+        samples: list[DiagnosticSample] = []
         receiver_error: str | None = None
+        cancelled_by_user = False
+        supervisor_cancelled = False
         worker: threading.Thread | None = None
+        worker_started = time.monotonic()
+        last_snapshot: PcmDiagnosticsSnapshot | None = None
+
+        def target_provider() -> BridgeTarget:
+            """Revalidate the exact session target before each supervisor check."""
+            current = self._route_manager.bridge_target()
+            if current != target:
+                raise PhysicalDiagnosticError("Route session target changed during diagnostics.")
+            return current
+
+        def add_sample() -> PcmDiagnosticsSnapshot:
+            """Append one bounded numeric sample and return its aggregate snapshot."""
+            nonlocal last_snapshot
+            snapshot = diagnostics.snapshot()
+            previous_input = last_snapshot.input_bytes if last_snapshot else 0
+            previous_output = last_snapshot.output_bytes if last_snapshot else 0
+            samples.append(
+                DiagnosticSample(
+                    time.monotonic() - worker_started,
+                    snapshot,
+                    snapshot.input_bytes - previous_input,
+                    snapshot.output_bytes - previous_output,
+                )
+            )
+            last_snapshot = snapshot
+            return snapshot
 
         try:
-            supervisor = self._supervisor_factory(lambda: target, diagnostics, latency_ms, password)
+            supervisor = self._supervisor_factory(
+                target_provider, diagnostics, latency_ms, password, self._gate
+            )
 
             def run_supervisor() -> None:
                 """Run the foreground supervisor while the monitor samples metrics."""
-                nonlocal receiver_error
+                nonlocal receiver_error, supervisor_cancelled
                 try:
                     supervisor.run(lambda: stop_event.is_set() or cancelled())
                 except Exception as error:
                     receiver_error = type(error).__name__
+                    supervisor_cancelled = stop_event.is_set() or cancelled()
 
-            worker = threading.Thread(target=run_supervisor, name="airplay-diagnostic", daemon=True)
-            deadline = self._clock() + duration_seconds
+            worker = threading.Thread(target=run_supervisor, name="airplay-diagnostic")
             worker.start()
-            while worker.is_alive() and not cancelled() and self._clock() < deadline:
+            capture_deadline: float | None = None
+            total_deadline = time.monotonic() + self._startup_timeout_seconds + duration_seconds
+            while worker.is_alive() and not cancelled():
                 stop_event.wait(self._monitor_interval)
-                snapshots.append(diagnostics.snapshot())
+                snapshot = add_sample()
+                if snapshot.input_bytes > 0 and capture_deadline is None:
+                    capture_deadline = time.monotonic() + duration_seconds
+                deadline = capture_deadline or total_deadline
+                if time.monotonic() >= deadline:
+                    break
+            cancelled_by_user = cancelled()
             stop_event.set()
             worker.join(timeout=5.0)
             if worker.is_alive():
                 raise PhysicalDiagnosticError("Diagnostic supervisor did not stop safely.")
-            snapshots.append(diagnostics.snapshot())
+            add_sample()
         finally:
             stop_event.set()
             if worker is not None and worker.is_alive():
                 worker.join(timeout=5.0)
-            self._route_manager.stop()
+            if worker is None or not worker.is_alive():
+                self._route_manager.stop_owned(target)
+            else:
+                raise PhysicalDiagnosticError(
+                    "Supervisor did not stop; external process cleanup is required "
+                    "before guard removal."
+                )
         default_after = self._read_default_sink()
         if default_before != default_after:
             raise PhysicalDiagnosticError("Default sink changed during the owned diagnostic.")
-        if receiver_error is not None:
-            raise PhysicalDiagnosticError("AirPlay diagnostic supervisor failed safely.")
-        return DiagnosticReport(tuple(snapshots), None, True)
+        final_snapshot = last_snapshot or diagnostics.snapshot()
+        status = (
+            "cancelled"
+            if cancelled_by_user or supervisor_cancelled
+            else "failed"
+            if receiver_error
+            else "completed"
+        )
+        if final_snapshot.input_bytes == 0 and status == "completed":
+            status = "no_audio"
+        return DiagnosticReport(
+            tuple(samples),
+            status,
+            None if status == "cancelled" else receiver_error,
+            final_snapshot.input_bytes > 0,
+            True,
+            True,
+        )
 
     def _validate_a2dp_targets(self, left_name: str, right_name: str) -> None:
         """Require two distinct exact display names with confirmed A2DP metadata."""
@@ -175,11 +268,19 @@ class PhysicalDiagnosticRunner:
 
     @staticmethod
     def _validate_parameters(
-        left_name: str, right_name: str, latency_ms: int, duration_seconds: float
+        left_name: str,
+        right_name: str,
+        mode: RouteMode,
+        latency_ms: int,
+        duration_seconds: float,
     ) -> None:
         """Reject unsafe duration, latency, and empty display-name parameters."""
         if not left_name or not right_name or left_name == right_name:
             raise PhysicalDiagnosticError("Two distinct display names are required.")
+        try:
+            mode = RouteMode(mode)
+        except (TypeError, ValueError) as error:
+            raise PhysicalDiagnosticError("Diagnostic mode must be mono or lr.") from error
         if type(latency_ms) is not int or latency_ms not in {300, 500}:
             raise PhysicalDiagnosticError("Diagnostic latency must be 300 or 500 ms.")
         if type(duration_seconds) not in {int, float} or not 1 <= duration_seconds <= 600:
@@ -191,6 +292,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--left", required=True, help="Exact left A2DP display name")
     parser.add_argument("--right", required=True, help="Exact right A2DP display name")
+    parser.add_argument("--mode", choices=("mono", "lr"), default="mono")
     parser.add_argument("--latency-ms", type=int, choices=(300, 500), default=300)
     parser.add_argument("--duration-seconds", type=float, default=60.0)
     parser.add_argument("--dry-run", action="store_true")
@@ -202,7 +304,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     print(
         f"dry-run: exact A2DP names selected; latency={args.latency_ms}ms; "
-        f"nominal-duration={args.duration_seconds:g}s; no receiver or audio started"
+        f"mode={args.mode}; nominal-duration={args.duration_seconds:g}s; "
+        "no receiver or audio started"
     )
     return 0
 

@@ -360,22 +360,29 @@ separate authorized work.
 ### DJ-F03-008 physical-diagnostics harness
 
 `tools/airplay_physical_diagnostics.py` is an unprivileged, injected harness
-for a future physical trial. Its live API requires an already constructed
-`NftContainmentGate` whose existing reader verifies a fresh root-owned nft and
-network snapshot; there is no sudo, nft mutation, bypass flag, or fallback
-gate. The harness discovers outputs, selects only exact display names, checks
-both selected outputs for `device.api=bluez5` and
-`api.bluez5.profile=a2dp-sink`, starts an L/R route through
-`RouteSessionManager`, and requires a free session before mutation.
+for a future physical trial. Its live API requires an injected object
+implementing `NftContainmentGate`; for a real run, the caller must construct a
+wrapper that verifies a fresh root-owned nft/network snapshot before returning
+true. The repository does not create that root wrapper or provide a bypass:
+there is no sudo, nft mutation, or fallback gate. A separate injected session
+scope check must prove an exclusive private XDG state directory. The harness
+discovers outputs, selects only exact display names, checks both selected
+outputs for `device.api=bluez5` and `api.bluez5.profile=a2dp-sink`, starts a
+mono route by default (L/R is explicit) through `RouteSessionManager`, and
+requires a free session before mutation.
 
 The injected supervisor factory receives the exact owned `BridgeTarget`, an
 aggregate `PcmStreamDiagnostics`, a 300/500 ms stream-local latency, and one
 random password that the caller can pass into the existing private Shairport
 configuration. The password is displayed only through the injected terminal
-callback and is never logged or persisted by the harness. Numeric snapshots
-are sampled every 2–5 seconds; PCM, raw logs, addresses, and identities are
-not stored. Cleanup stops the supervisor and only the route started by this
-harness, then verifies the default sink is unchanged.
+callback and is never logged or persisted by the harness. Numeric samples with
+relative timestamps and input/output deltas are sampled every 2–5 seconds;
+PCM, raw logs, addresses, and identities are not stored. Cancellation,
+failure, and zero-input outcomes are reported separately. Cleanup uses
+`RouteSessionManager.stop_owned()` under the session lock and only the route
+captured by this harness, then verifies the default sink is unchanged. A
+supervisor that does not terminate is not reported as clean; an external
+operator must clean its process group before removing the guard.
 
 The command-line entry point intentionally supports only `--dry-run`; live
 execution requires dependency injection so an operator cannot bypass the

@@ -164,17 +164,20 @@
 ### Added
 
 - Added an unprivileged, dependency-injected physical-diagnostics harness with
-  exact display-name/A2DP validation, required containment-gate verification,
-  bounded numeric diagnostics snapshots, random password display callback, and
-  owned-route cleanup/default preservation checks.
+  exact display-name/A2DP validation, required injected containment-gate and
+  private-session checks, bounded timestamped numeric snapshots/deltas, random
+  password display callback, distinct cancellation/failure/no-audio outcomes,
+  and lock-protected owned-route cleanup/default preservation checks.
 - Added a dry-run-only CLI entry point; live execution cannot bypass injected
   containment, route, supervisor, or default-sink dependencies.
 
 ### Limits
 
 - No receiver, audio, network, firewall, microphone, Bluetooth, or hardware
-  test was run. The harness is protocol preparation only; physical acceptance
-  and root-cause diagnosis remain open.
+  test was run. The repository does not provide the privileged containment
+  wrapper; the operator must supply and verify it separately. The harness is
+  protocol preparation only; physical acceptance and root-cause diagnosis
+  remain open.
 
 ## Unreleased — DJ-F02-003
 

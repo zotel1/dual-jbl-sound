@@ -198,14 +198,17 @@ resources were cleaned up and STOPPED/default state was preserved. Real AirPlay
 testing and physical acceptance remain separately authorized work.
 
 DJ-F03-008 adds only `tools/airplay_physical_diagnostics.py`, an unprivileged
-injected harness for a future physical AirPlay trial. It requires an existing
-`NftContainmentGate` to return true from a fresh root-owned nft/network
-snapshot, uses exact display-name selection for two confirmed A2DP outputs,
-starts the L/R route through `RouteSessionManager`, samples aggregate PCM
-metrics every 2–5 seconds, displays a generated password only through an
-injected terminal callback, and cleans only its own route while checking the
-default sink. The CLI is dry-run only; live dependencies must be injected.
-No receiver, audio, network, firewall, microphone, or hardware test was run.
+injected harness for a future physical AirPlay trial. It requires an injected
+containment-gate implementation whose real caller verifies a fresh root-owned
+nft/network snapshot, plus an exclusive private session-scope check. It uses
+exact display-name selection for two confirmed A2DP outputs, defaults to a
+mono route (L/R is explicit), starts through `RouteSessionManager`, samples
+numeric PCM aggregates with timestamps/deltas every 2–5 seconds, displays a
+generated password only through an injected terminal callback, and calls
+`stop_owned()` under the session lock before checking the default sink.
+Cancellation, failure, and no-audio outcomes remain distinct. The CLI is
+dry-run only; live dependencies must be injected. No receiver, audio, network,
+firewall, microphone, or hardware test was run.
 
 ## Verified repository state
 

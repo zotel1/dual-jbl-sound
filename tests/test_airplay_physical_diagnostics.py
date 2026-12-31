@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 
 import pytest
 
+from dual_jbl_sound.airplay_supervisor_types import AirPlaySupervisorError
 from dual_jbl_sound.domain import AudioOutput, RouteHandle, RouteMode
+from dual_jbl_sound.pcm_bridge import BridgeTarget
 from dual_jbl_sound.pcm_diagnostics import PcmDiagnosticsSnapshot
+from dual_jbl_sound.route_session import RouteSessionError, StartedRoute
 from tools.airplay_physical_diagnostics import (
     DiagnosticReport,
     PhysicalDiagnosticError,
@@ -34,15 +38,23 @@ class FakeRouteManager:
     """Record the one route lifecycle owned by the harness."""
 
     starts: list[tuple[RouteMode, str, str]]
+    target: BridgeTarget = BridgeTarget("owned", "owned_sink", "mono")
     stops: int = 0
 
     def start(self, mode: RouteMode, first_query: str, second_query: str):
         """Return one deterministic owned route."""
         self.starts.append((mode, first_query, second_query))
-        return type("Started", (), {"handle": RouteHandle("owned"), "sink_name": "owned_sink"})()
+        self.target = BridgeTarget("owned", "owned_sink", mode.value)
+        return StartedRoute(RouteHandle("owned"), "owned_sink")
 
-    def stop(self) -> object:
-        """Record route cleanup."""
+    def bridge_target(self) -> BridgeTarget:
+        """Return the currently owned exact target."""
+        return self.target
+
+    def stop_owned(self, expected: BridgeTarget) -> object:
+        """Record cleanup only when the expected target still owns the session."""
+        if expected != self.target:
+            raise RouteSessionError("Route session ownership changed; refusing owned cleanup.")
         self.stops += 1
         return None
 
@@ -53,7 +65,21 @@ class FakeSupervisor:
     def run(self, cancelled=lambda: False) -> None:
         """Wait for cancellation without spawning a receiver or writing audio."""
         while not cancelled():
-            continue
+            time.sleep(0.001)
+        raise AirPlaySupervisorError("cancelled")
+
+
+class TargetCheckingSupervisor(FakeSupervisor):
+    """Recheck the target once to simulate a supervisor health callback."""
+
+    def __init__(self, target_provider) -> None:
+        """Store the injected exact-target provider."""
+        self._target_provider = target_provider
+
+    def run(self, cancelled=lambda: False) -> None:
+        """Fail safely when the session target has been replaced."""
+        self._target_provider()
+        super().run(cancelled)
 
 
 def _outputs() -> tuple[AudioOutput, ...]:
@@ -73,6 +99,7 @@ def _runner(gate: FakeGate, manager: FakeRouteManager, supervisor_factory):
         containment_gate=gate,
         supervisor_factory=supervisor_factory,
         read_default_sink=lambda: "default",
+        verify_session_scope=lambda: None,
         display_password=lambda _: None,
         monitor_interval=2,
     )
@@ -118,6 +145,7 @@ def test_exact_names_and_a2dp_are_required():
         gate,
         lambda *_: FakeSupervisor(),
         lambda: "default",
+        lambda: None,
     )
     with pytest.raises(PhysicalDiagnosticError, match="A2DP"):
         runner.run("Left headset", "Right headset", duration_seconds=1)
@@ -129,19 +157,42 @@ def test_owned_route_is_stopped_and_only_numeric_snapshots_are_returned():
     manager = FakeRouteManager([])
     seen: list[tuple[object, int]] = []
 
-    def factory(target_provider, diagnostics, latency_ms, password):
+    def factory(target_provider, diagnostics, latency_ms, password, gate):
         """Record the exact owned target and requested stream latency."""
-        del diagnostics, password
+        del diagnostics, password, gate
         seen.append((target_provider(), latency_ms))
         return FakeSupervisor()
 
     report = _runner(gate, manager, factory).run(
-        "Left headset", "Right headset", latency_ms=500, duration_seconds=1
+        "Left headset",
+        "Right headset",
+        latency_ms=500,
+        duration_seconds=1,
+        cancelled=lambda: True,
     )
 
-    assert manager.starts == [(RouteMode.LR, "Left headset", "Right headset")]
+    assert manager.starts == [(RouteMode.MONO, "Left headset", "Right headset")]
     assert manager.stops == 1
     assert seen[0][1] == 500
     assert isinstance(report, DiagnosticReport)
     assert report.default_preserved is True
-    assert all(isinstance(item, PcmDiagnosticsSnapshot) for item in report.snapshots)
+    assert report.status == "cancelled"
+    assert all(isinstance(item.snapshot, PcmDiagnosticsSnapshot) for item in report.samples)
+
+
+def test_replaced_route_is_not_stopped_by_the_old_harness_owner():
+    """Refuse cleanup when the session target changes during a supervisor check."""
+    gate = FakeGate()
+    manager = FakeRouteManager([])
+
+    def factory(target_provider, diagnostics, latency_ms, password, containment_gate):
+        """Replace the fake session after the initial target capture."""
+        del diagnostics, latency_ms, password, containment_gate
+        original = target_provider()
+        manager.target = BridgeTarget("replacement", "replacement_sink", original.mode)
+        return TargetCheckingSupervisor(target_provider)
+
+    with pytest.raises(RouteSessionError, match="ownership changed"):
+        _runner(gate, manager, factory).run("Left headset", "Right headset", cancelled=lambda: True)
+
+    assert manager.stops == 0

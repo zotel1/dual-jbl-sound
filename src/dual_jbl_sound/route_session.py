@@ -8,7 +8,7 @@ from enum import StrEnum
 from typing import Protocol
 
 from dual_jbl_sound.application import AudioEngineService, RouteLifecycleError
-from dual_jbl_sound.bridge_session import BridgeSessionMixin
+from dual_jbl_sound.bridge_session import BridgeSessionError, BridgeSessionMixin
 from dual_jbl_sound.domain import (
     DelayMilliseconds,
     RouteHandle,
@@ -18,6 +18,7 @@ from dual_jbl_sound.domain import (
     RouteStatus,
     VolumePercent,
 )
+from dual_jbl_sound.pcm_bridge_types import BridgeTarget
 from dual_jbl_sound.ports import RouteRuntimeResource, RouteRuntimeState
 from dual_jbl_sound.session_store import RouteSessionRecord, SessionResource, SessionStore
 
@@ -40,9 +41,7 @@ class SessionRouteAdapter(Protocol):
     def restore_route_state(self, state: RouteRuntimeState) -> RouteHandle:
         """Restore exact ownership in a fresh adapter process."""
 
-    def get_route_output_volume(
-        self, handle: RouteHandle, role: RouteOutputRole
-    ) -> VolumePercent:
+    def get_route_output_volume(self, handle: RouteHandle, role: RouteOutputRole) -> VolumePercent:
         """Read one active route output volume."""
 
     def set_route_output_volume(
@@ -102,9 +101,7 @@ class RouteSessionManager(BridgeSessionMixin):
                 self._store.clear()
 
             try:
-                request = self._service.prepare_route(
-                    mode, first_query, second_query, delays
-                )
+                request = self._service.prepare_route(mode, first_query, second_query, delays)
             except Exception as error:
                 raise RouteSessionError(
                     self._safe_message(error, "Could not resolve route destinations.")
@@ -161,6 +158,18 @@ class RouteSessionManager(BridgeSessionMixin):
                 ) from error
             self._store.clear()
             return SessionStatus.STOPPED
+
+    def stop_owned(self, expected: BridgeTarget) -> SessionStatus:
+        """Stop only the exact route target captured by a foreground owner."""
+        try:
+            self._stop_owned_route(expected)
+        except BridgeSessionError as error:
+            raise RouteSessionError(str(error)) from error
+        except Exception as error:
+            raise RouteSessionError(
+                self._safe_message(error, "Could not stop owned route safely.")
+            ) from error
+        return SessionStatus.STOPPED
 
     def get_volume(self, role: RouteOutputRole) -> VolumePercent:
         """Read one active L/R playback volume while holding the session lock."""

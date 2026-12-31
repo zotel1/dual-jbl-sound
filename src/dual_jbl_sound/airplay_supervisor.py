@@ -103,11 +103,7 @@ class AirPlayReceiverSupervisor:
         diagnostics: PcmStreamDiagnostics | None = None,
     ) -> None:
         """Configure a gated, injectable foreground receiver supervisor."""
-        if (
-            not 0 < poll_interval <= 1
-            or not 0 < stop_timeout <= 10
-            or not 0 < health_interval <= 1
-        ):
+        if not 0 < poll_interval <= 1 or not 0 < stop_timeout <= 10 or not 0 < health_interval <= 1:
             raise ValueError("Supervisor polling and stop timeouts are out of bounds.")
         self._config = config
         self._containment = containment

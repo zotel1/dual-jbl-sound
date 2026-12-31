@@ -332,9 +332,13 @@ retains no PCM, addresses, endpoint names, stderr, or per-block logs. The
 producer does not inspect the route or session lock; checks remain on the
 consumer thread. These metrics locate observable waiting stages but do not
 distinguish intentional receiver idle from packet loss or prove acoustic
-interruptions. The next isolated protocol is a 60-second synthetic stream with
-controlled pauses and separate 300/500 ms comparisons; record the aggregate
-snapshot before making physical claims.
+interruptions. Empty polls/episodes exclude EOF, producer error, and
+cancellation; they may still represent normal waiting, not an acoustic
+underrun. The diagnostics clock is injected only for measurement; real
+monotonic time remains in prefill deadlines and health checks. The next
+isolated protocol is a 60-second synthetic stream with controlled pauses and
+separate 300/500 ms comparisons; record the aggregate snapshot before making
+physical claims.
 
 ## DJ-F02-001 route volume scope
 

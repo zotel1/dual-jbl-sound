@@ -5,9 +5,11 @@ from __future__ import annotations
 import io
 import os
 from dataclasses import dataclass, field
+from unittest import mock
 
 import pytest
 
+import dual_jbl_sound.pcm_bridge as pcm_bridge_module
 from dual_jbl_sound.pcm_bridge import (
     BridgeGraphSnapshot,
     BridgeTarget,
@@ -207,6 +209,52 @@ def test_bridge_does_not_count_immediately_ready_fd_as_backpressure():
         snapshot = diagnostics.snapshot()
         assert snapshot.output_bytes == 4
         assert snapshot.write_wait_calls == 0
+    finally:
+        os.close(read_fd)
+
+
+def test_bridge_records_blocked_readiness_and_partial_acceptance():
+    """Record a real readiness wait and partial writes without retaining PCM."""
+    read_fd, write_fd = os.pipe()
+    original_select = pcm_bridge_module.select.select
+    original_write = pcm_bridge_module.os.write
+    blocked = True
+    writes = 0
+
+    def select_once_not_ready(read, write, error, timeout):
+        """Simulate one nonblocking readiness miss, then use the OS selector."""
+        nonlocal blocked
+        if not read and write and timeout == 0 and blocked:
+            blocked = False
+            return [], [], []
+        return original_select(read, write, error, timeout)
+
+    def write_in_two_parts(fd, data):
+        """Make the owned descriptor accept two bounded partial writes."""
+        nonlocal writes
+        if writes == 0:
+            writes += 1
+            return original_write(fd, data[:2])
+        return original_write(fd, data)
+
+    try:
+        graph = FakeGraph()
+        factory = FakeFactory(graph=graph)
+        factory.process.stdin = os.fdopen(write_fd, "wb", buffering=0)
+        clock = iter((0.0, 0.1, 0.2, 0.3))
+        diagnostics = PcmStreamDiagnostics(clock=lambda: next(clock))
+        bridge = OwnedPcmBridge(graph, factory, diagnostics=diagnostics)
+
+        with mock.patch.object(pcm_bridge_module.select, "select", select_once_not_ready):
+            with mock.patch.object(pcm_bridge_module.os, "write", write_in_two_parts):
+                bridge.start(_target(), "airplay_bridge_partial")
+                bridge.write_from(io.BytesIO(b"\x00\x01\x02\x03"))
+
+        snapshot = diagnostics.snapshot()
+        assert snapshot.output_bytes == 4
+        assert snapshot.write_wait_calls == 1
+        assert snapshot.write_wait_seconds > 0
+        assert snapshot.write_total_seconds >= snapshot.write_wait_seconds
     finally:
         os.close(read_fd)
 

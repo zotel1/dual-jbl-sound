@@ -25,6 +25,7 @@ class PcmDiagnosticsSnapshot:
     post_start_queue_wait_seconds: float
     queue_empty_events: int
     queue_empty_episodes: int
+    queue_current_bytes: int
     queue_dequeue_bytes: int
     queue_occupancy_samples: int
     queue_high_water_bytes: int
@@ -59,6 +60,7 @@ class PcmStreamDiagnostics:
             "post_start_queue_wait_seconds": 0.0,
             "queue_empty_events": 0,
             "queue_empty_episodes": 0,
+            "queue_current_bytes": 0,
             "queue_dequeue_bytes": 0,
             "queue_occupancy_samples": 0,
             "queue_high_water_bytes": 0,
@@ -114,6 +116,7 @@ class PcmStreamDiagnostics:
         """Record queue occupancy and bytes dequeued without retaining data."""
         with self._lock:
             self._values["queue_occupancy_samples"] += 1
+            self._values["queue_current_bytes"] = size
             self._values["queue_high_water_bytes"] = max(
                 self._values["queue_high_water_bytes"], size
             )

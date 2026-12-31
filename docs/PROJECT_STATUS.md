@@ -171,10 +171,13 @@ single root cause.
 DJ-F03-007 adds optional in-memory diagnostics only: producer/consumer bytes,
 producer read timing, producer queue-full waits, startup versus post-start
 consumer waits, empty polls/episodes, queue occupancy/dequeue totals, and
-consumer write timing plus observed capacity waits. A readiness check that is
-immediately ready is not counted as backpressure. The clock is injectable for
-deterministic tests; no samples, endpoint identities, stderr, or per-block logs
-are retained. These aggregates locate where waiting occurred, but cannot tell
+consumer write timing plus observed capacity waits, and current queue
+occupancy. A readiness check that is immediately ready is not counted as
+backpressure. Empty polls/episodes are only recorded while waiting for active
+input; EOF, error, and cancellation are not starvation events. The clock is
+injectable for deterministic measurement tests, not for fail-closed timeouts or
+health checks. No samples, endpoint identities, stderr, or per-block logs are
+retained. These aggregates locate where waiting occurred, but cannot tell
 intentional receiver idle from packet loss or prove acoustic gaps. A future
 isolated comparison should run at least 60 seconds with continuous synthetic PCM
 plus reproducible pauses, compare 300/500 ms stream-local latency, and report

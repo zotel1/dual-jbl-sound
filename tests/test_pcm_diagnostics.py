@@ -23,6 +23,7 @@ def test_diagnostics_uses_injected_clock_and_keeps_aggregates_consistent():
     assert snapshot.producer_read_calls == 1
     assert snapshot.queue_empty_events == 1
     assert snapshot.queue_empty_episodes == 1
+    assert snapshot.queue_current_bytes == 0
     assert snapshot.startup_queue_wait_calls == 1
     assert snapshot.post_start_queue_wait_calls == 0
     assert snapshot.queue_dequeue_bytes == 352

@@ -130,6 +130,9 @@
 - A separate direct local-route control remained continuous for 15 seconds on
   both substitute A2DP outputs; it bypassed AirPlay and the supervisor and is
   therefore only a control, not an AirPlay acceptance result.
+- A later authorized physical AirPlay retest with stream-local 300 ms latency
+  reached nominal delivery with only occasional reported interruptions, but
+  continuous playback and synchronization remain unproven.
 
 ## Unreleased — DJ-F03-007
 
@@ -148,10 +151,6 @@
   The aggregates locate observable waiting stages but do not distinguish
   intentional receiver idle from packet loss or attribute a cause to network,
   Bluetooth, or acoustics.
-
-- Documented the third authorized physical AirPlay retest with stream-local
-  300 ms latency: delivery reached nominal rate with only occasional reported
-  interruptions, but continuous playback and synchronization remain unproven.
 
 ## Unreleased — DJ-F02-003
 

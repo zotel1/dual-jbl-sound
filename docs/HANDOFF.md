@@ -476,6 +476,51 @@ applied. The next diagnostic is a virtual comparison of the existing combine
 route against the two-loopback L/R architecture, with equal source, latency,
 RMS, and gap measurements, before any second-device retest.
 
+### DJ-F03-010 mono architecture comparison
+
+The comparison design keeps production unchanged and uses two private null
+sinks at 48 kHz. Architecture A is the existing `module-combine-sink` route.
+Architecture B is experimental: one private stereo `module-null-sink` feeds
+two stereo `module-loopback` modules with `source_dont_move=true`,
+`sink_dont_move=true`, `remix=no`, explicit FL/FR properties, and no-fallback
+properties. Both routes receive the same synthetic 44.1 kHz S16LE stereo source
+(440 Hz on L and 880 Hz on R) through stream-local 300 ms `pw-play`. No
+production route or default sink is changed.
+
+Dot then completed the requested protocol in two separate private runs with
+PipeWire 1.4.2, WirePlumber 0.5.8, PipeWire-Pulse, temporary runtime/config/
+state/data paths, isolated DBus addresses, and only two test null sinks. Each
+run used 6,000 paced 10 ms blocks of identical 44.1 kHz S16LE stereo PCM,
+440 Hz on L, 880 Hz on R, amplitude 1,800, with a doubled-amplitude 100 ms
+marker every 5 seconds from 5 through 55 seconds. Both used 300 ms stream-local
+latency and retained PCM only in RAM.
+
+The current combine route (A) and experimental null-plus-two-loopbacks route
+(B) both transferred exactly 10,584,000 input/output bytes. Wall times were
+61.174 s and 61.124 s. Post-start queue waits were approximately 56.306 s and
+56.316 s, reflecting the paced source and waits that ended with data, not
+underruns. Queue high-water/current was 56,448/0 and 54,684/0 bytes; producer
+maximum reads were 15.468/14.718 ms; maximum writes were 109.672/104.114 ms;
+capacity waits were zero in both runs. These are pipeline observations, not
+acoustic measurements.
+
+Both monitor pairs had zero 10 ms digital gaps in the captured active/steady
+windows. Active capture spans were 59,050/59,170 ms for combine and
+59,090/59,130 ms for loopbacks, so capture startup/drain differences remain
+explicit. RMS L/R medians by destination were combine A 1,273.51/1,270.51,
+combine B 1,276.83/1,275.97, loopback A 1,269.02/1,275.48, and loopback B
+1,272.63/1,269.62; same-destination channel differences were below 0.6%.
+Cross-frequency leakage rounded to 0.0000 in 1-second windows. All 11 markers
+were detected on both destinations, with 0 ms drift relative to the first
+marker at 10 ms resolution. This demonstrates virtual stereo duplication, not
+acoustic synchronization, Bluetooth/radio behavior, or a production winner.
+Default, STOPPED state, exact null sinks, private modules, and temporary files
+were cleaned. An initial loopback preflight failed safely because ownership
+parsing omitted `pulse.module.id`; no audio started, and the corrected run
+verified ownership by that property plus source/sink indices. The next
+candidate is an opt-in experimental backend only; the production default must
+not change without further evidence.
+
 ## DJ-F02-001 route volume scope
 
 F02-001 is the first authorized F02 work unit. It adds only typed application

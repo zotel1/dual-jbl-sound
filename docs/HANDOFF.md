@@ -204,12 +204,13 @@ open for later validation.
 2. **F02-002 — secure volume persistence/CLI:** implemented locally and pending
    review; expose explicit stream-volume commands and named A/B profiles without
    changing the legacy config or applying profiles automatically.
-3. **F02-003 — latency model:** define offsets, measurement inputs, and a
-   supported compensation strategy without promising synchronization.
+3. **F02-003 — fixed L/R delay:** implemented locally and pending review;
+   persist bounded per-role creation delays without presenting them as measured
+   offsets or synchronization.
 4. **F02-004 — authorized physical validation:** measure with reference devices,
    document uncertainty, and close only what the evidence supports.
 
-F02-003 onward requires separate authorization before implementation or
+F02-004 onward requires separate authorization before implementation or
 physical tests.
 
 ## DJ-F02-001 route volume scope
@@ -261,6 +262,23 @@ from its own native stream policy rather than auto-applying the named profile;
 explicit apply restored 70/25. This is virtual CLI/profile evidence only, not
 physical or acoustic validation.
 
+## DJ-F02-003 fixed L/R delay scope
+
+The local CLI accepts `--delay-a-ms` and `--delay-b-ms` on L/R start, with
+integer values from 0 through 1000. Zero is omitted from the canonical argv;
+non-zero values add `latency_msec=N` only to the corresponding loopback. Mono
+rejects non-zero delay before manager creation. The requested pair is stored in
+the route record and runtime state, so status, stop, volume, and profile
+operations in fresh processes reconstruct the same owned plan. `delay get`
+reports requested values only. F02-003 does not adjust live routes, measure
+acoustic offsets, calibrate automatically, or promise synchronization; changing
+the request requires explicit stop/start.
+
+The PipeWire/Pulse module-loopback creation semantics support the fixed software
+delay argument, but backend timing is not an acoustic guarantee. No physical or
+real delay measurement was performed by Codex; Dot's isolated measurement is
+the next review input.
+
 ## F10 boundary
 
 F10 is future packaging work. It includes an executable named
@@ -292,5 +310,6 @@ F10 is implemented by this handoff.
 
 ## Owner next action
 
-Review F02-001 and this F02-002 CLI/profile implementation on the integrated
-`dev`/`main` trees. Approve or reject F02-002 before authorizing F02-003.
+Review F02-001, F02-002, and this F02-003 fixed-delay implementation on the
+integrated `dev`/`main` trees. Approve or reject F02-003 before authorizing
+F02-004.

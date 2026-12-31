@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — DJ-F02-003
+
+### Added
+
+- Added typed 0–1000 ms per-role fixed delay requests to L/R route creation,
+  private session restoration, and `delay get` reporting.
+
+### Limits
+
+- Delay requests are software creation parameters, not acoustic measurements,
+  live controls, automatic calibration, or synchronization proof.
+
 ## Unreleased — DJ-F02-002
 
 ### Added

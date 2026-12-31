@@ -2,11 +2,12 @@
 
 ## Current phase
 
-**F02-002 — CLI and volume profiles: pending review.** F00-001 through
+**F02-003 — fixed L/R delay: pending review.** F00-001 through
 F00-004 and F01-001 through F01-005 are integrated in `dev`. The local CLI now
 supports discovery, mono duplication, L/R channel routing, status, stop, and
 private cross-process recovery. F02-001 route-stream volume is integrated
-locally; F02-002 adds explicit CLI operations and named profiles. Latency, physical
+locally; F02-002 adds explicit CLI operations and named profiles. F02-003 adds
+bounded fixed delay requests at route creation. Physical
 audibility, synchronization, and JBL compatibility remain open.
 
 ## Verified repository state
@@ -256,6 +257,23 @@ was started; this came from native policy restoration, not from the named
 profile, which was not auto-applied. The explicit apply then restored 70/25.
 This validates CLI/profile behavior only: no physical hardware, audibility,
 latency, synchronization, or mono-volume behavior was tested.
+
+## DJ-F02-003 fixed L/R delay
+
+`DelayMilliseconds` is a typed integer from 0 through 1000. `start --mode lr`
+accepts `--delay-a-ms` and `--delay-b-ms`; zero is omitted from the loopback
+argv so the prior canonical plan remains unchanged. A non-zero value adds only
+`latency_msec=N` to that role's `module-loopback`; mono rejects non-zero delay
+before route creation. `delay get` reports requested values from the private
+session record, not a measured offset. Delays persist with the exact L/R
+resource plan so fresh status/stop/volume/profile processes preserve ownership;
+records without delay fields remain compatible as 0/0.
+
+The implementation relies on PipeWire/Pulse `module-loopback` creation latency.
+It is a manual software delay request, not a guaranteed acoustic offset, live
+adjustment, automatic calibration, or synchronization proof. Changing it
+requires explicit stop/start. Physical/virtual delay measurement remains
+pending review; no real delay test was run by Codex.
 
 The session record lives under `$XDG_RUNTIME_DIR/dual-jbl-sound/`, requires a
 user-owned 0700 directory and 0600 record/lock files, uses a non-blocking

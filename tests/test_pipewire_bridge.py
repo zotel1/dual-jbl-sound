@@ -16,9 +16,11 @@ from dual_jbl_sound.pipewire_bridge import PipeWireBridgeGraph
 
 def _object(kind: str, object_id: int, props: dict[str, Any]) -> dict[str, Any]:
     """Build one minimal pw-dump object."""
+    props = dict(props)
+    if kind == "Node":
+        props.setdefault("object.serial", object_id + 1000)
     return {
         "id": object_id,
-        "object.serial": object_id + 1000,
         "type": f"PipeWire:Interface:{kind}",
         "info": {"props": props},
     }
@@ -97,6 +99,24 @@ def test_graph_rejects_wrong_pid_and_wrong_stream_class():
     runner.payload[1]["info"]["props"]["pipewire.sec.pid"] = 99
 
     with pytest.raises(PcmBridgeError, match="preexisting"):
+        _graph(runner).inspect(BridgeTarget("route", "dual_sink", "lr"), "airplay_bridge_1")
+
+
+def test_graph_rejects_missing_stream_serial():
+    """Reject a stream whose ownership serial is absent from its properties."""
+    runner = FakeRunner()
+    runner.payload[2]["info"]["props"].pop("object.serial")
+
+    with pytest.raises(PcmBridgeError, match="serial"):
+        _graph(runner).inspect(BridgeTarget("route", "dual_sink", "lr"), "airplay_bridge_1")
+
+
+def test_graph_rejects_negative_stream_serial():
+    """Reject a stream whose ownership serial is outside the valid range."""
+    runner = FakeRunner()
+    runner.payload[2]["info"]["props"]["object.serial"] = -1
+
+    with pytest.raises(PcmBridgeError, match="serial"):
         _graph(runner).inspect(BridgeTarget("route", "dual_sink", "lr"), "airplay_bridge_1")
 
 

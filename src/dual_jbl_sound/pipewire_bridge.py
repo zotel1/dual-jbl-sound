@@ -98,6 +98,9 @@ class PipeWireBridgeGraph(BridgeGraph):
             return BridgeGraphSnapshot(True, target.sink_name, sink_ports=sink_ports)
         stream_ports = self._channel_ports(ports, stream["id"], "out")
         links = self._links(objects, set(stream_ports or ()) | set(sink_ports or ()))
+        serial = self._props(stream).get("object.serial")
+        if type(serial) is not int or serial < 0:
+            raise PcmBridgeError("PipeWire stream serial is invalid.")
         return BridgeGraphSnapshot(
             True,
             target.sink_name,
@@ -105,7 +108,7 @@ class PipeWireBridgeGraph(BridgeGraph):
             stream_ports,
             sink_ports,
             links,
-            stream.get("object.serial"),
+            serial,
         )
 
     def link(self, source_port: int, sink_port: int) -> None:
@@ -185,6 +188,9 @@ class PipeWireBridgeGraph(BridgeGraph):
         owned = []
         for node in matches:
             props = self._props(node)
+            serial = props.get("object.serial")
+            if type(serial) is not int or serial < 0:
+                raise PcmBridgeError("PipeWire stream serial is invalid.")
             client_id = props.get("client.id")
             client_matches = [client for client in clients if client.get("id") == client_id]
             if len(client_matches) != 1:
@@ -194,7 +200,6 @@ class PipeWireBridgeGraph(BridgeGraph):
                 self._process_id(client_props) == self._process_pid
                 and self._process_uid(client_props) == os.getuid()
                 and props.get("media.class") in {"Audio/Source", "Stream/Output/Audio"}
-                and type(node.get("object.serial")) is int
             ):
                 owned.append(node)
         if len(matches) != 1 or len(owned) != 1:

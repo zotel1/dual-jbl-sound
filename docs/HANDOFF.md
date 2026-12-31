@@ -288,6 +288,13 @@ fail-closed; it does not allow fallback or sacrifice ownership checks. The
 intermittency root cause is unconfirmed and must be measured with synthetic
 steady PCM in an isolated virtual PipeWire setup before another physical run.
 
+The current branch also uses a 64 KiB bounded in-memory prebuffer with
+backpressure. The producer only reads receiver PCM/stderr; route, graph, and
+containment checks stay on the consumer/supervisor thread to avoid session-lock
+contention. A virtual run with 300 ms latency on the owned stream showed zero
+10 ms-bin gaps, but it is not physical AirPlay proof and does not change the
+global default.
+
 That isolated comparison is now available: the 10-second baseline sustained
 158,365 B/s with approximately 1,320/1,350 ms digital gaps; the optimized
 commit sustained 168,373 B/s with 190/190 ms gaps. A 20-second optimized run

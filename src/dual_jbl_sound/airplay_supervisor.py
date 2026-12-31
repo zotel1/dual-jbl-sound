@@ -17,6 +17,7 @@ from dual_jbl_sound.airplay_config import (
 )
 from dual_jbl_sound.airplay_config_store import PrivateReceiverConfig
 from dual_jbl_sound.airplay_pcm_prefetch import PcmPrefetchError, PcmPrefetchSource
+from dual_jbl_sound.airplay_pcm_source import ReceiverPcmSource
 from dual_jbl_sound.airplay_supervisor_types import AirPlaySupervisorError
 from dual_jbl_sound.pcm_bridge import BridgeTarget, OwnedPcmBridge, PcmBridgeError
 
@@ -83,95 +84,6 @@ class SubprocessReceiverFactory:
         return process
 
 
-class _ReceiverPcmSource:
-    """Read receiver PCM while monitoring cancellation, exit, and stderr."""
-
-    def __init__(
-        self,
-        process: ReceiverProcess,
-        prefix: bytes,
-        cancelled: Callable[[], bool],
-        health_check: Callable[[], None],
-        drain_stderr: Callable[[], None],
-        poll_interval: float,
-        health_interval: float,
-    ) -> None:
-        """Configure one non-blocking source wrapper around receiver stdout."""
-        self._process = process
-        self._prefix = prefix
-        self._cancelled = cancelled
-        self._health_check = health_check
-        self._drain_stderr = drain_stderr
-        self._poll_interval = poll_interval
-        self._health_interval = health_interval
-        self._last_health = 0.0
-        self._batch_bytes = 16 * 1024
-        self._batch_interval = 0.05
-
-    def read(self, size: int = 65536) -> bytes:
-        """Return PCM bytes, waiting without an idle timeout until cancellation or EOF."""
-        if type(size) is not int or size <= 0:
-            raise AirPlaySupervisorError("Receiver PCM read size is invalid.")
-        self._drain_stderr()
-        if self._cancelled():
-            raise AirPlaySupervisorError("AirPlay receiver was cancelled.")
-        buffer = bytearray()
-        capacity = min(size, self._batch_bytes)
-        if self._prefix:
-            buffer.extend(self._prefix[:capacity])
-            self._prefix = self._prefix[capacity:]
-            if self._prefix or len(buffer) >= capacity:
-                self._check_health_if_due(force=True)
-                return bytes(buffer)
-        descriptor = self._descriptor(self._process.stdout)
-        deadline = time.monotonic() + self._batch_interval
-        while True:
-            self._drain_stderr()
-            if self._cancelled():
-                raise AirPlaySupervisorError("AirPlay receiver was cancelled.")
-            remaining = deadline - time.monotonic()
-            timeout = self._poll_interval if not buffer else min(
-                self._poll_interval, max(0, remaining)
-            )
-            ready, _, _ = select.select([descriptor], [], [], timeout)
-            if not ready:
-                self._check_health_if_due()
-                if self._process.poll() is not None:
-                    self._check_health_if_due(force=True)
-                    return bytes(buffer)
-                if buffer and time.monotonic() >= deadline:
-                    return bytes(buffer)
-                continue
-            read_size = min(capacity - len(buffer), self._batch_bytes - len(buffer))
-            data = os.read(descriptor, read_size)
-            if data:
-                buffer.extend(data)
-                if len(buffer) >= capacity or time.monotonic() >= deadline:
-                    self._check_health_if_due()
-                    return bytes(buffer)
-                continue
-            self._check_health_if_due(force=True)
-            return bytes(buffer)
-
-    def _check_health_if_due(self, force: bool = False) -> None:
-        """Refresh route and process health at a bounded cadence while waiting."""
-        now = time.monotonic()
-        if force or self._last_health <= 0 or now - self._last_health >= self._health_interval:
-            self._health_check()
-            self._last_health = now
-
-    @staticmethod
-    def _descriptor(stream: BinaryIO) -> int:
-        """Return one valid file descriptor for a receiver pipe."""
-        try:
-            descriptor = stream.fileno()
-        except (AttributeError, OSError, ValueError) as error:
-            raise AirPlaySupervisorError("Receiver stdout is not a readable pipe.") from error
-        if type(descriptor) is not int or descriptor < 0:
-            raise AirPlaySupervisorError("Receiver stdout descriptor is invalid.")
-        return descriptor
-
-
 class AirPlayReceiverSupervisor:
     """Run one gated receiver and owned PCM bridge in the foreground."""
 
@@ -221,19 +133,28 @@ class AirPlayReceiverSupervisor:
             try:
                 process = self._receiver_factory(build_shairport_argv(str(config_path)))
                 prefix = self._wait_for_pcm(process, cancelled, target)
-                bridge = self._bridge_factory()
-                bridge.start(target, f"dual_jbl_sound_airplay_{secrets.token_hex(8)}")
-                source = _ReceiverPcmSource(
+                source = ReceiverPcmSource(
                     process,
                     prefix,
                     lambda: cancelled() or prefetch_stop.is_set(),
-                    lambda: self._check_health(target, bridge),
+                    lambda: None,
                     lambda: self._drain_stderr(process),
                     self._poll_interval,
                     self._health_interval,
+                    monitor_health=False,
                 )
-                prefetch = PcmPrefetchSource(source, join_timeout=self._stop_timeout)
+                prefetch = PcmPrefetchSource(
+                    source,
+                    join_timeout=self._stop_timeout,
+                    health_check=lambda: self._check_health(target, None),
+                    health_interval=self._health_interval,
+                )
                 prefetch.start()
+                prefetch.wait_for_prefill()
+                bridge = self._bridge_factory()
+                prefetch.set_health_check(lambda: self._check_health(target, bridge))
+                bridge.start(target, f"dual_jbl_sound_airplay_{secrets.token_hex(8)}")
+                self._check_health(target, bridge)
                 bridge.write_from(prefetch)
                 self._drain_stderr(process)
                 exit_code = self._wait_for_receiver_exit(process, cancelled, target)
@@ -256,7 +177,7 @@ class AirPlayReceiverSupervisor:
         target: BridgeTarget,
     ) -> bytes:
         """Wait for initial PCM without starting PipeWire or imposing an idle timeout."""
-        descriptor = _ReceiverPcmSource._descriptor(process.stdout)
+        descriptor = ReceiverPcmSource._descriptor(process.stdout)
         while True:
             self._drain_stderr(process)
             if cancelled():
@@ -273,7 +194,7 @@ class AirPlayReceiverSupervisor:
 
     def _drain_stderr(self, process: ReceiverProcess) -> None:
         """Drain bounded receiver diagnostics without returning raw output."""
-        descriptor = _ReceiverPcmSource._descriptor(process.stderr)
+        descriptor = ReceiverPcmSource._descriptor(process.stderr)
         drained = 0
         try:
             while drained < 8192:

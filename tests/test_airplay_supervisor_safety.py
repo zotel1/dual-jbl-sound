@@ -221,7 +221,7 @@ def test_supervisor_splits_large_initial_pcm_prefix_safely(tmp_path: Path):
 def test_supervisor_aborts_when_bridge_route_disappears_during_idle(tmp_path: Path):
     """Recheck the owned bridge while receiver stdout is paused."""
     factory = ReceiverFactory(payload=b"\x00\x01\x02\x03")
-    bridge = FakeBridge(fail_health_after=2)
+    bridge = FakeBridge(fail_health_after=1)
     supervisor = AirPlayReceiverSupervisor(
         _config(),
         Gate(True),

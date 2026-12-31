@@ -224,7 +224,17 @@ fail-closed, but a sequence of pactl observations and mutation is not atomic;
 stream replacement races are detected where possible and reported safely.
 
 F02-001 remains pending review. F02-002 may add CLI/profile behavior only after
-this contract is approved. No real audio or hardware test was run by Codex.
+this contract is approved. Dot later validated the operation in a private
+PipeWire 1.4.2/WirePlumber 0.5.8 virtual-only session: `start lr` and
+`status ACTIVE` succeeded, and fresh-process `RouteSessionManager` reads and
+writes changed A and B independently (100/100, 50/100, 0/100, 100/50) while
+the other output remained unchanged. Synthetic 440 Hz and 880 Hz tones were
+used only to observe digital stream magnitudes; 50% is a Pulse volume curve,
+not a claim of half the amplitude. Master volume, mute, and the default were
+unchanged. Stop returned 0 and removed the session record and owned resources.
+This is virtual playback-stream evidence only: no physical hardware, audibility,
+latency, synchronization, or mono-volume behavior was validated. The new CLI
+volume commands and persistent profiles remain F02-002 scope.
 
 ## F10 boundary
 

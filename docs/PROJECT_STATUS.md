@@ -215,8 +215,19 @@ mono combine-sink routes, or unrelated streams.
 CLI commands, persistent volume profiles, and mono volume behavior are deferred
 to F02-002. The operation is bounded but `pactl` calls are not atomic with
 PipeWire observation, so a concurrent stream replacement is detected by
-revalidation/readback rather than made impossible. No physical or real audio
-test was run for this work unit.
+revalidation/readback rather than made impossible.
+
+Dot validated this contract in a private PipeWire 1.4.2/WirePlumber 0.5.8
+virtual-only session with two stereo sinks. The CLI started an L/R route and
+reported `ACTIVE`; fresh-process `RouteSessionManager` operations observed
+100/100, then set A to 50 while B stayed 100, A to 0 while B stayed 100, and
+finally A to 100 and B to 50. Digital magnitudes from synthetic 440 Hz/880 Hz
+tones changed on the intended playback streams; 50% is the Pulse volume curve,
+not a linear half-amplitude guarantee. Master volume, mute, and the default
+were unchanged. Stop returned 0 and removed the virtual sink, owned modules,
+and session record. This does not validate physical hardware, audibility,
+latency, synchronization, or mono volume; CLI volume commands and profiles
+remain F02-002 scope.
 
 The session record lives under `$XDG_RUNTIME_DIR/dual-jbl-sound/`, requires a
 user-owned 0700 directory and 0600 record/lock files, uses a non-blocking

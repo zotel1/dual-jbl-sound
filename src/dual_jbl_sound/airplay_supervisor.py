@@ -20,6 +20,7 @@ from dual_jbl_sound.airplay_pcm_prefetch import PcmPrefetchError, PcmPrefetchSou
 from dual_jbl_sound.airplay_pcm_source import ReceiverPcmSource
 from dual_jbl_sound.airplay_supervisor_types import AirPlaySupervisorError
 from dual_jbl_sound.pcm_bridge import BridgeTarget, OwnedPcmBridge, PcmBridgeError
+from dual_jbl_sound.pcm_diagnostics import PcmStreamDiagnostics
 
 
 class AirPlayContainmentGate(Protocol):
@@ -99,6 +100,7 @@ class AirPlayReceiverSupervisor:
         poll_interval: float = 0.05,
         stop_timeout: float = 1.0,
         health_interval: float = 0.05,
+        diagnostics: PcmStreamDiagnostics | None = None,
     ) -> None:
         """Configure a gated, injectable foreground receiver supervisor."""
         if (
@@ -117,6 +119,7 @@ class AirPlayReceiverSupervisor:
         self._poll_interval = poll_interval
         self._stop_timeout = stop_timeout
         self._health_interval = health_interval
+        self._diagnostics = diagnostics
         self._stderr_bytes_seen = 0
 
     def run(self, cancelled: Callable[[], bool] = lambda: False) -> None:
@@ -148,12 +151,17 @@ class AirPlayReceiverSupervisor:
                     join_timeout=self._stop_timeout,
                     health_check=lambda: self._check_health(target, None),
                     health_interval=self._health_interval,
+                    diagnostics=self._diagnostics,
                 )
                 prefetch.start()
                 prefetch.wait_for_prefill()
                 bridge = self._bridge_factory()
                 prefetch.set_health_check(lambda: self._check_health(target, bridge))
                 bridge.start(target, f"dual_jbl_sound_airplay_{secrets.token_hex(8)}")
+                if self._diagnostics is not None:
+                    setter = getattr(bridge, "set_diagnostics", None)
+                    if setter is not None:
+                        setter(self._diagnostics)
                 self._check_health(target, bridge)
                 bridge.write_from(prefetch)
                 self._drain_stderr(process)

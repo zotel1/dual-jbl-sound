@@ -131,6 +131,19 @@
   both substitute A2DP outputs; it bypassed AirPlay and the supervisor and is
   therefore only a control, not an AirPlay acceptance result.
 
+## Unreleased — DJ-F03-007
+
+### Added
+
+- Optional in-memory PCM jitter aggregates with injectable monotonic clock,
+  bounded queue occupancy, producer/consumer bytes, and wait durations.
+
+### Limits
+
+- No samples, endpoint identities, stderr, or per-block logs are retained. The
+  60-second isolated comparison protocol and physical diagnosis remain open;
+  no cause is attributed to network, Bluetooth, or acoustics.
+
 - Documented the third authorized physical AirPlay retest with stream-local
   300 ms latency: delivery reached nominal rate with only occasional reported
   interruptions, but continuous playback and synchronization remain unproven.

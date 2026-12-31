@@ -168,6 +168,14 @@ and the default output. This isolates the current AirPlay feeder/receiver path
 as the remaining performance focus, without proving synchronization or a
 single root cause.
 
+DJ-F03-007 adds optional in-memory diagnostics only: producer/consumer bytes,
+read/write durations, queue waits/empty events, and queue high-water mark. The
+clock is injectable for deterministic tests; no samples, endpoint identities,
+stderr, or per-block logs are retained. A future isolated comparison should
+run at least 60 seconds with continuous synthetic PCM plus reproducible pauses,
+compare 300/500 ms stream-local latency, and separate input idle from queue or
+consumer gaps before another physical trial.
+
 ## Verified repository state
 
 - F01-005 is integrated in `dev` at `1dfa3a45105f4f79dfa7f6cd06d37117b0893605`

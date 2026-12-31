@@ -8,6 +8,7 @@ import threading
 import pytest
 
 from dual_jbl_sound.airplay_pcm_prefetch import PcmPrefetchError, PcmPrefetchSource
+from dual_jbl_sound.pcm_diagnostics import PcmStreamDiagnostics
 
 
 class ChunkedSource(io.BytesIO):
@@ -48,7 +49,10 @@ class OversizedSource:
 def test_prefetch_preserves_bytes_with_bounded_memory():
     """Preserve every byte while the queue remains within its configured cap."""
     payload = b"\x00\x01\x02\x03" * 8192
-    source = PcmPrefetchSource(ChunkedSource(payload), max_bytes=16 * 1024)
+    diagnostics = PcmStreamDiagnostics()
+    source = PcmPrefetchSource(
+        ChunkedSource(payload), max_bytes=16 * 1024, diagnostics=diagnostics
+    )
     source.start()
     source.wait_for_prefill(4096)
     received = bytearray()
@@ -63,6 +67,7 @@ def test_prefetch_preserves_bytes_with_bounded_memory():
     assert bytes(received) == payload
     assert source.bytes_produced == len(payload)
     assert source.bytes_consumed == len(payload)
+    assert diagnostics.snapshot().input_bytes == len(payload)
 
 
 def test_prefetch_health_runs_on_consumer_thread():

@@ -12,6 +12,7 @@ from typing import BinaryIO, Protocol
 
 from dual_jbl_sound.pcm_bridge_args import build_pw_play_argv, validate_latency_ms
 from dual_jbl_sound.pcm_bridge_errors import PcmBridgeError
+from dual_jbl_sound.pcm_diagnostics import PcmStreamDiagnostics
 
 
 @dataclass(frozen=True)
@@ -88,6 +89,7 @@ class OwnedPcmBridge:
         stop_timeout: float = 1.0,
         health_interval: float = 0.05,
         latency_ms: int | None = None,
+        diagnostics: PcmStreamDiagnostics | None = None,
     ) -> None:
         """Configure graph ownership checks and finite process polling."""
         if (
@@ -113,6 +115,11 @@ class OwnedPcmBridge:
         self._health_interval = health_interval
         self._last_health, self._bytes_since_health = 0.0, 0
         self._latency_ms = latency_ms
+        self._diagnostics = diagnostics
+
+    def set_diagnostics(self, diagnostics: PcmStreamDiagnostics | None) -> None:
+        """Attach or detach optional in-memory stream diagnostics."""
+        self._diagnostics = diagnostics
 
     def start(self, target: BridgeTarget, stream_name: str) -> None:
         """Start and link one owned stream, refusing missing or ambiguous targets."""
@@ -234,6 +241,8 @@ class OwnedPcmBridge:
 
     def _write_ready(self, data: bytes) -> None:
         """Write one complete bounded chunk after waiting for consumer capacity."""
+        started = self._diagnostics.now() if self._diagnostics else 0.0
+        waited = False
         try:
             descriptor = self._process.stdin.fileno()
         except (AttributeError, OSError, ValueError):
@@ -247,6 +256,8 @@ class OwnedPcmBridge:
                 self._process.stdin.flush()
                 offset += len(part)
                 self._bytes_since_health += len(part)
+            if self._diagnostics:
+                self._diagnostics.record_output(len(data), self._diagnostics.now() - started, False)
             return
         offset = 0
         deadline = time.monotonic() + self._io_timeout
@@ -261,6 +272,7 @@ class OwnedPcmBridge:
                 raise PcmBridgeError("PCM consumer readiness check failed.") from error
             if not ready:
                 raise PcmBridgeError("PCM consumer did not accept data before timeout.")
+            waited = True
             self._revalidate_if_due()
             try:
                 written = os.write(descriptor, data[offset:])
@@ -270,6 +282,8 @@ class OwnedPcmBridge:
                 raise PcmBridgeError("PCM consumer closed its input.")
             offset += written
             self._bytes_since_health += written
+        if self._diagnostics:
+            self._diagnostics.record_output(len(data), self._diagnostics.now() - started, waited)
 
     def _revalidate_graph(self, require_process: bool = True) -> None:
         """Recheck exact route, stream serial, and links at a bounded cadence."""

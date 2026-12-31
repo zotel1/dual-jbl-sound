@@ -8,6 +8,8 @@ from collections import deque
 from collections.abc import Callable
 from typing import BinaryIO
 
+from dual_jbl_sound.pcm_diagnostics import PcmStreamDiagnostics
+
 
 class PcmPrefetchError(RuntimeError):
     """Represent a bounded PCM producer or cleanup failure."""
@@ -25,6 +27,7 @@ class PcmPrefetchSource:
         join_timeout: float = 1.0,
         health_check: Callable[[], None] | None = None,
         health_interval: float = 0.05,
+        diagnostics: PcmStreamDiagnostics | None = None,
     ) -> None:
         """Configure finite memory and cleanup bounds for one source."""
         if (
@@ -38,6 +41,7 @@ class PcmPrefetchSource:
         self._join_timeout = join_timeout
         self._health_check = health_check
         self._health_interval = health_interval
+        self._diagnostics = diagnostics
         self._condition = threading.Condition()
         self._chunks: deque[bytes] = deque()
         self._buffered = 0
@@ -79,7 +83,12 @@ class PcmPrefetchSource:
                 elif self._eof:
                     result = b""
                 else:
+                    wait_started = self._diagnostics.now() if self._diagnostics else 0.0
                     self._condition.wait(timeout=min(0.05, self._health_interval))
+                    if self._diagnostics:
+                        self._diagnostics.record_queue_wait(
+                            self._diagnostics.now() - wait_started, not self._chunks
+                        )
             if result is not None:
                 self._health_if_due()
                 return result
@@ -139,7 +148,13 @@ class PcmPrefetchSource:
         """Read source chunks into bounded memory with backpressure."""
         try:
             while not self._stopped.is_set():
+                read_started = self._diagnostics.now() if self._diagnostics else 0.0
                 chunk = self._source.read(min(self._READ_BYTES, self._max_bytes))
+                if self._diagnostics:
+                    self._diagnostics.record_input(
+                        len(chunk) if isinstance(chunk, bytes) else 0,
+                        self._diagnostics.now() - read_started,
+                    )
                 if not chunk:
                     with self._condition:
                         self._eof = True
@@ -160,6 +175,8 @@ class PcmPrefetchSource:
                     self._chunks.append(chunk)
                     self._buffered += len(chunk)
                     self._bytes_produced += len(chunk)
+                    if self._diagnostics:
+                        self._diagnostics.record_queue_size(self._buffered)
                     self._condition.notify_all()
         except BaseException as error:
             with self._condition:

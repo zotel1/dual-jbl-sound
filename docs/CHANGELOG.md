@@ -119,7 +119,8 @@
 
 - The physical stream was intermittent. This does not establish continuous
   playback, synchronization, latency, or general AirPlay compatibility. The
-  likely graph-scan overhead is still a hypothesis; no root cause is claimed.
+  virtual comparison improved throughput and reduced, but did not eliminate,
+  digital gaps. No root cause is claimed and no physical smoothness is proven.
 
 ## Unreleased — DJ-F02-003
 

@@ -132,6 +132,14 @@ ownership, and no-fallback checks. The likely overhead from repeated graph
 scans is a hypothesis to measure, not a confirmed root cause; Wi-Fi, receiver,
 PipeWire, and Bluetooth contributions remain open.
 
+Dot's isolated virtual PipeWire comparison improved the 10-second run from
+158,365 B/s to 168,373 B/s and reduced observed digital monitor gaps from
+approximately 1,320/1,350 ms to 190/190 ms. A 20-second run reached 172,372
+B/s with 170/180 ms gaps and exact byte counts. This is synthetic virtual
+evidence, not proof of zero cuts or physical smoothness. Route-loss testing
+still failed closed, removed the stream, observed no fallback link, and left
+the route STOPPED/default unchanged.
+
 ## Verified repository state
 
 - F01-005 is integrated in `dev` at `1dfa3a45105f4f79dfa7f6cd06d37117b0893605`

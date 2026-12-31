@@ -144,7 +144,7 @@ class _ReceiverPcmSource:
             data = os.read(descriptor, read_size)
             if data:
                 buffer.extend(data)
-                if len(buffer) >= self._batch_bytes or time.monotonic() >= deadline:
+                if len(buffer) >= capacity or time.monotonic() >= deadline:
                     self._check_health_if_due()
                     return bytes(buffer)
                 continue

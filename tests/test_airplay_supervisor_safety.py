@@ -198,8 +198,9 @@ def test_supervisor_batches_paced_pcm_without_per_chunk_health_scans(tmp_path: P
 
 def test_supervisor_splits_large_initial_pcm_prefix_safely(tmp_path: Path):
     """Handle an initial PCM prefix larger than one batch and small reads."""
-    payload = b"\x00\x01\x02\x03" * (32 * 1024 // 4)
-    factory = ReceiverFactory(payload=payload, exit_after_poll=64)
+    chunks = tuple(b"\x00\x01\x02\x03" * (16 * 1024 // 4) for _ in range(5))
+    payload = b"".join(chunks)
+    factory = ReceiverFactory(chunks=chunks, exit_after_poll=500)
     bridge = FakeBridge(read_size=4096)
     supervisor = AirPlayReceiverSupervisor(
         _config(),

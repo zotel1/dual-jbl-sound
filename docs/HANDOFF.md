@@ -288,6 +288,14 @@ fail-closed; it does not allow fallback or sacrifice ownership checks. The
 intermittency root cause is unconfirmed and must be measured with synthetic
 steady PCM in an isolated virtual PipeWire setup before another physical run.
 
+That isolated comparison is now available: the 10-second baseline sustained
+158,365 B/s with approximately 1,320/1,350 ms digital gaps; the optimized
+commit sustained 168,373 B/s with 190/190 ms gaps. A 20-second optimized run
+sustained 172,372 B/s with 170/180 ms gaps and exact byte counts. These are
+virtual measurements, not zero-cut or physical-audibility proof. Removing the
+virtual route during streaming failed closed, removed the stream without an
+observed fallback, and preserved STOPPED/default state.
+
 ## DJ-F02-001 route volume scope
 
 F02-001 is the first authorized F02 work unit. It adds only typed application

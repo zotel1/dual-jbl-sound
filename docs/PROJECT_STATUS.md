@@ -232,6 +232,52 @@ STOPPED/default state, with no test listener, guard directory, receiver, mic,
 or recording remaining. A 60-second local mono synthetic control awaits owner
 authorization.
 
+## DJ-F03-009 single-output control
+
+DJ-F03-009 compared AirPlay to one exact A2DP sink without changing the
+product's two-destination contract. Native `pw-play` received the diagnostic
+PCM and targeted only the selected sink with no-reconnect/no-fallback
+properties. The physical trial used an independent diagnostic pipeline;
+`OwnedPcmBridge` remains exclusive to product-owned routes and was not used to
+claim ownership of a physical sink. The target, process, links, route loss, and
+cleanup were checked without fallback to the default sink.
+
+The local control was already validated directly to WH-CH520, without AirPlay
+or a dual route: 60 seconds, 10,584,000 bytes written, exact target, exit 0,
+no cork, STOPPED cleanup, and default preserved. Cristian reported no cuts.
+This is a single-output control and not evidence of AirPlay or synchronization.
+
+The owner-authorized single-output AirPlay comparison was subsequently run
+directly to the exact Sony sink with the same temporary containment pattern,
+Shairport Sync 4.3.7-1 extracted and hash-verified, 64 KiB prefetch, and 300 ms
+stream-local latency. No virtual route or second simulated device was used.
+The 60.059-second run transferred 10,731,520 input bytes and 10,649,600 output
+bytes; the 81,920-byte difference at planned stop was bounded queue/in-flight
+data, not evidence of playback loss. Post-start queue waits and empty polls
+were zero, producer max read was 0.415 ms, producer backpressure was 59.931 s
+over 770 waits, and output-capacity waiting was 56.746 s over 646 calls.
+Cristian reported no cuts and adequate volume. These metrics are not directly
+comparable to the dual bridge harness. Cleanup removed receiver, guard,
+listener, and route resources and preserved the default. A subjective lower
+volume when both devices are used remains unmeasured; no volume/global setting
+was changed. This narrows the hypothesis space but does not establish a cause
+or synchronization. The local control used a synthetic tone while AirPlay used
+the owner's source, so they are not an apples-to-apples source comparison. The
+F03-008 dual local control remains pending because a second real device was
+unavailable.
+
+An additional private digital volume control on software base `6126c4a` used
+two null sinks, a 6-second 440 Hz S16LE stereo tone, and 300 ms stream-local
+latency. Stable RAM-monitor RMS medians were 1,272.79 for direct A and B and
+1,272.79 for both outputs of the real mono `module-combine-sink` route, a
+0.000 dB difference at 100% in that virtual graph. Sink/source-stream volumes
+were 100%, default was preserved, and STOPPED cleanup passed. This does not
+establish acoustic equality or explain the user's two-device volume perception;
+per-sink/stream policy, profiles, source, and device behavior remain open. No
+gain or global setting was changed. The next step is a virtual combine-versus-
+two-loopback comparison with matched RMS/gap/latency controls before another
+dual-device trial.
+
 ## Verified repository state
 
 - F01-005 is integrated in `dev` at `1dfa3a45105f4f79dfa7f6cd06d37117b0893605`

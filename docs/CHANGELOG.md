@@ -159,6 +159,37 @@
 - All isolated runs cleaned up their resources and preserved STOPPED/default
   state. Real AirPlay and physical validation remain separate work.
 
+## Unreleased — DJ-F03-009
+
+### Added
+
+- Documented a single-output control protocol that reuses the existing owned
+  PCM bridge and exact `pw-play` target without changing the dual-output product
+  contract. The local WH-CH520 control was already observed for 60 seconds with
+  10,584,000 bytes written, exit 0, and clean STOPPED/default state. The
+  subsequent AirPlay comparison used a separate diagnostic pipeline and source.
+
+### Limits
+
+- This documentation does not add a production single-output mode or claim
+  synchronization, acoustic equality, or general physical compatibility.
+
+### Verified evidence
+
+- Recorded the owner-authorized single-output AirPlay comparison to the exact
+  Sony sink: 60.059 seconds, 10,731,520 input bytes, 10,649,600 output bytes,
+  zero post-start queue waits/empty polls, no user-reported cuts, and clean
+  receiver/guard/listener/route teardown with default preserved. The 81,920
+  bytes remaining at planned stop were bounded queue/in-flight data. The
+  single-output metrics are not directly comparable to the dual bridge
+  harness; no cause, synchronization, or volume difference was proven.
+
+- Added the private digital volume control result: at 100% in a two-null-sink
+  graph, direct single-output and the real mono combine route both measured
+  RMS 1,272.79 per output (0.000 dB difference). This is virtual software
+  evidence only, not acoustic equality or a reason to raise gain. A matched
+  combine-versus-two-loopback virtual comparison remains the next diagnostic.
+
 ## Unreleased — DJ-F03-008
 
 ### Added

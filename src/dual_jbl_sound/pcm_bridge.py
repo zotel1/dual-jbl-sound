@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import select
 import subprocess
 import time
 from collections.abc import Callable
@@ -40,6 +42,9 @@ class BridgeGraph(Protocol):
     def inspect(self, target: BridgeTarget, stream_name: str) -> BridgeGraphSnapshot:
         """Return a fresh route and graph snapshot without changing resources."""
 
+    def set_process_pid(self, pid: int) -> None:
+        """Bind subsequent graph observations to the owned consumer process."""
+
     def link(self, source_port: int, sink_port: int) -> None:
         """Create one exact observed link."""
 
@@ -51,6 +56,7 @@ class BridgeProcess(Protocol):
     """Describe the limited process surface used by the bridge."""
 
     stdin: BinaryIO
+    pid: int
 
     def poll(self) -> int | None:
         """Return the process exit code when it has terminated."""
@@ -129,6 +135,7 @@ class OwnedPcmBridge:
         self._target: BridgeTarget | None = None
         self._links: tuple[tuple[int, int], ...] = ()
         self._stream_name: str | None = None
+        self._io_timeout = stop_timeout
 
     def start(self, target: BridgeTarget, stream_name: str) -> None:
         """Start and link one owned stream, refusing missing or ambiguous targets."""
@@ -143,6 +150,9 @@ class OwnedPcmBridge:
         self._target = target
         self._stream_name = stream_name
         try:
+            if process.stdin is None:
+                raise PcmBridgeError("PCM consumer has no writable stdin.")
+            self._graph.set_process_pid(process.pid)
             snapshot = self._wait_for_stream(target, stream_name)
             assert snapshot.stream_ports is not None and snapshot.sink_ports is not None
             links = tuple(zip(snapshot.stream_ports, snapshot.sink_ports, strict=True))
@@ -151,7 +161,7 @@ class OwnedPcmBridge:
             self._links = links
             final = self._graph.inspect(target, stream_name)
             self._validate_snapshot(target, final, stream_name, True)
-            if final.links != links:
+            if set(final.links) != set(links):
                 raise PcmBridgeError("PCM bridge links are not exact and owned.")
         except Exception as error:
             self.stop()
@@ -164,21 +174,26 @@ class OwnedPcmBridge:
         if self._process is None or self._target is None or self._stream_name is None:
             raise PcmBridgeError("PCM bridge is not active.")
         try:
+            pending = b""
             while True:
                 snapshot = self._graph.inspect(self._target, self._stream_name)
                 self._validate_snapshot(self._target, snapshot, self._stream_name, True)
-                chunk = source.read(self._CHUNK_BYTES)
+                chunk = self._read_ready(source)
                 if not chunk:
                     break
-                if not isinstance(chunk, bytes) or len(chunk) % self._FRAME_BYTES:
-                    raise PcmBridgeError("PCM input must contain complete S16LE stereo frames.")
-                self._process.stdin.write(chunk)
-                self._process.stdin.flush()
+                if not isinstance(chunk, bytes):
+                    raise PcmBridgeError("PCM input must be binary S16LE data.")
+                data = pending + chunk
+                complete = len(data) - len(data) % self._FRAME_BYTES
+                if complete:
+                    self._write_ready(data[:complete])
+                pending = data[complete:]
+            if pending:
+                raise PcmBridgeError("PCM input ended with an incomplete stereo frame.")
             self._process.stdin.close()
             if self._process.wait(timeout=self._stop_timeout) != 0:
                 raise PcmBridgeError("PCM consumer exited unsuccessfully.")
-            self._process = None
-            self._links = ()
+            self.stop()
         except PcmBridgeError:
             self.stop()
             raise
@@ -188,11 +203,7 @@ class OwnedPcmBridge:
 
     def stop(self) -> None:
         """Stop the owned process and remove only links created by this bridge."""
-        for source_port, sink_port in self._links:
-            try:
-                self._graph.unlink(source_port, sink_port)
-            except Exception as error:
-                raise PcmBridgeError("PCM bridge link cleanup failed.") from error
+        cleanup_error: Exception | None = None
         process = self._process
         if process is not None:
             try:
@@ -204,16 +215,77 @@ class OwnedPcmBridge:
                         process.kill()
                         process.wait(timeout=self._stop_timeout)
             except (OSError, subprocess.TimeoutExpired) as error:
-                raise PcmBridgeError("PCM bridge process cleanup failed.") from error
+                cleanup_error = cleanup_error or error
+        if self._target is not None and self._stream_name is not None:
+            try:
+                snapshot = self._graph.inspect(self._target, self._stream_name)
+                if snapshot.stream_name == self._stream_name and snapshot.links:
+                    if set(snapshot.links) != set(self._links):
+                        raise PcmBridgeError("PCM bridge cleanup found changed links.")
+                    for source_port, sink_port in snapshot.links:
+                        self._graph.unlink(source_port, sink_port)
+            except Exception as error:
+                cleanup_error = cleanup_error or error
         self._process = None
         self._links = ()
         self._target = None
         self._stream_name = None
+        if cleanup_error is not None:
+            raise PcmBridgeError("PCM bridge cleanup failed safely.") from cleanup_error
+
+    def _read_ready(self, source: BinaryIO) -> bytes:
+        """Read one bounded chunk, waiting finitely when the source has an FD."""
+        try:
+            descriptor = source.fileno()
+        except (AttributeError, OSError, ValueError):
+            descriptor = None
+        watch = descriptor if descriptor is not None else source
+        try:
+            ready, _, _ = select.select([watch], [], [], self._io_timeout)
+        except (OSError, TypeError):
+            ready = [watch]
+        if not ready:
+            raise PcmBridgeError("PCM input was idle beyond the bounded timeout.")
+        if descriptor is not None:
+            return os.read(descriptor, self._CHUNK_BYTES)
+        return source.read(self._CHUNK_BYTES)
+
+    def _write_ready(self, data: bytes) -> None:
+        """Write one complete bounded chunk after waiting for consumer capacity."""
+        try:
+            descriptor = self._process.stdin.fileno()
+        except (AttributeError, OSError, ValueError):
+            descriptor = None
+        if descriptor is None:
+            self._process.stdin.write(data)
+            self._process.stdin.flush()
+            return
+        offset = 0
+        deadline = time.monotonic() + self._io_timeout
+        while offset < len(data):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise PcmBridgeError("PCM consumer did not accept data before timeout.")
+            try:
+                _, ready, _ = select.select([], [descriptor], [], remaining)
+            except OSError as error:
+                raise PcmBridgeError("PCM consumer readiness check failed.") from error
+            if not ready:
+                raise PcmBridgeError("PCM consumer did not accept data before timeout.")
+            try:
+                written = os.write(descriptor, data[offset:])
+            except BlockingIOError:
+                continue
+            if written <= 0:
+                raise PcmBridgeError("PCM consumer closed its input.")
+            offset += written
 
     def _wait_for_stream(self, target: BridgeTarget, stream_name: str) -> BridgeGraphSnapshot:
         """Poll for one exact stream without waiting indefinitely."""
         for attempt in range(self._poll_attempts):
             snapshot = self._graph.inspect(target, stream_name)
+            if not snapshot.route_active:
+                raise PcmBridgeError("Owned route stopped while PCM stream was starting.")
             if snapshot.stream_ports and snapshot.sink_ports:
                 return snapshot
             if attempt + 1 < self._poll_attempts:
@@ -249,3 +321,9 @@ class OwnedPcmBridge:
             or len(snapshot.links) != 2
         ):
             raise PcmBridgeError("PCM bridge links are not exact and owned.")
+        if linked:
+            expected = set(zip(snapshot.stream_ports, snapshot.sink_ports, strict=True))
+            if set(snapshot.links) != expected:
+                raise PcmBridgeError("PCM bridge links are not exact and owned.")
+        elif snapshot.links:
+            raise PcmBridgeError("PCM stream already has preexisting links.")

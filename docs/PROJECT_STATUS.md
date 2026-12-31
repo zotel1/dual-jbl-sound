@@ -46,10 +46,12 @@ creation, observes exact stream/sink ports through an injected graph adapter,
 creates exactly two owned links, checks the graph before each write, and
 cleans only its own links/process on EOF, truncation, target loss, or failure.
 
-This commit contains orchestration and hermetic fakes only. It does not execute
-`pw-play`, `pw-dump`, or `pw-link`, create routes, open sockets, store audio, or
-provide a CLI bridge command. A real graph adapter and isolated virtual-audio
-validation remain required before F03-004 LAN/iPhone work.
+The concrete adapter now uses bounded `pw-dump` JSON inspection and fixed
+numeric `pw-link` commands, while `airplay bridge` is a foreground stdin
+entrypoint. It does not create routes, open sockets, store audio, or start an
+AirPlay receiver. No live `pw-*` execution has been performed by Codex; Dot
+must validate the graph and PCM flow in isolated virtual audio before F03-004
+LAN/iPhone work.
 
 ## Verified repository state
 

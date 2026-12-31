@@ -19,8 +19,9 @@ implementa calibración automática, receptor AirPlay ni interfaz web.
 
 F03-001 solo incorpora un probe de capacidades read-only para un
 `shairport-sync` ya instalado; no instala paquetes, inicia receptores, publica
-servicios mDNS ni abre puertos. El puente PCM seguro existe como contrato verificable con
-fakes; todavía no ejecuta `pw-play`, `pw-dump` ni `pw-link` contra el sistema.
+servicios mDNS ni abre puertos. El puente PCM seguro tiene un entrypoint foreground `airplay bridge`, pero
+solo se ejecuta cuando existe una ruta activa y el operador le entrega PCM por
+stdin; la integración real `pw-*` aún requiere validación aislada autorizada.
 
 La ruta dual fue validada por software con dos sustitutos A2DP autorizados;
 audibilidad física, sincronización, JBL reales, AirPlay y latencia acústica

@@ -33,6 +33,11 @@ class FakeGraph:
     stream_ports: tuple[int, int] = (11, 12)
     sink_ports: tuple[int, int] = (21, 22)
     links: list[tuple[int, int]] = field(default_factory=list)
+    process_pid: int | None = None
+
+    def set_process_pid(self, pid: int) -> None:
+        """Record the owned fake process identity."""
+        self.process_pid = pid
 
     def inspect(self, target: BridgeTarget, stream_name: str) -> BridgeGraphSnapshot:
         """Return the current deterministic graph snapshot."""
@@ -61,6 +66,7 @@ class FakeProcess:
 
     stdin: io.BytesIO = field(default_factory=NonClosingBytesIO)
     returncode: int | None = None
+    pid: int = 4242
 
     def poll(self) -> int | None:
         """Return the emulated process state."""
@@ -125,7 +131,7 @@ def test_bridge_starts_links_streams_and_writes_complete_frames():
     bridge.start(_target(), "airplay_bridge_1")
     bridge.write_from(io.BytesIO(b"\x00\x01\x02\x03" * 3))
 
-    assert graph.links == [(11, 21), (12, 22)]
+    assert graph.links == []
     assert factory.calls[0][2] == "--target=0"
     assert factory.process.stdin.getvalue() == b"\x00\x01\x02\x03" * 3
 
@@ -148,7 +154,7 @@ def test_bridge_rejects_partial_frame_and_cleans_owned_resources():
     bridge = OwnedPcmBridge(graph, factory, sleeper=lambda _: None)
     bridge.start(_target(), "airplay_bridge_1")
 
-    with pytest.raises(PcmBridgeError, match="complete S16LE"):
+    with pytest.raises(PcmBridgeError, match="incomplete stereo frame"):
         bridge.write_from(io.BytesIO(b"\x00\x01"))
 
     assert graph.links == []
@@ -175,7 +181,7 @@ def test_bridge_rejects_unexpected_graph_links():
     factory = FakeFactory()
     bridge = OwnedPcmBridge(graph, factory, sleeper=lambda _: None)
 
-    with pytest.raises(PcmBridgeError, match="links are not exact"):
+    with pytest.raises(PcmBridgeError, match="preexisting links"):
         bridge.start(_target(), "airplay_bridge_1")
 
     assert graph.links == [(99, 100)]

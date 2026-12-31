@@ -30,12 +30,12 @@ latency compensation, and JBL compatibility remain separate validation flags.
 
 ## F02 — Latency and volume
 
-**Status:** F02-001 implemented locally and pending review; later work requires
-owner authorization.
+**Status:** F02-001 integrated; F02-002 implemented locally and pending review.
+Later work requires owner authorization.
 
-Sequence: F02-001 volume contracts and bounded per-output operations (implemented
-locally);
-F02-002 secure persistence and CLI volume controls where ownership is proven;
+Sequence: F02-001 volume contracts and bounded per-output operations (integrated);
+F02-002 secure persistence and CLI volume controls where ownership is proven
+(implemented locally);
 F02-003 latency/offset model and evidence-based compensation strategy; and
 F02-004 authorized physical measurement and closure. Do not promise
 synchronization before F02-004 evidence.

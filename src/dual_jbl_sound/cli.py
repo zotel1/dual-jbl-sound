@@ -6,15 +6,26 @@ import argparse
 import sys
 
 from dual_jbl_sound.application import AudioEngineService, RouteLifecycleError
-from dual_jbl_sound.domain import RouteMode
+from dual_jbl_sound.domain import RouteMode, RouteOutputRole, VolumePercent
 from dual_jbl_sound.pipewire_adapter import PipeWireAudioAdapter
 from dual_jbl_sound.route_session import RouteSessionError, RouteSessionManager
 from dual_jbl_sound.session_store import SessionStore, SessionStoreError
+from dual_jbl_sound.volume_profiles import (
+    VolumeProfile,
+    VolumeProfileError,
+    VolumeProfileStore,
+    validate_profile_name,
+)
 
 
 def _manager() -> RouteSessionManager:
     """Build the real user-session route manager for one CLI process."""
     return RouteSessionManager(PipeWireAudioAdapter(), SessionStore())
+
+
+def _profile_store() -> VolumeProfileStore:
+    """Build the real private named-profile store for one CLI process."""
+    return VolumeProfileStore()
 
 
 def list_sinks() -> None:
@@ -44,6 +55,28 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("status")
     sub.add_parser("stop")
+
+    volume = sub.add_parser("volume")
+    volume_sub = volume.add_subparsers(dest="volume_command", required=True)
+    volume_get = volume_sub.add_parser("get")
+    volume_get.add_argument(
+        "--output", choices=[role.value for role in RouteOutputRole], required=True
+    )
+    volume_set = volume_sub.add_parser("set")
+    volume_set.add_argument(
+        "--output", choices=[role.value for role in RouteOutputRole], required=True
+    )
+    volume_set.add_argument("--percent", type=int, required=True)
+
+    profile = volume_sub.add_parser("profile")
+    profile_sub = profile.add_subparsers(dest="profile_command", required=True)
+    profile_save = profile_sub.add_parser("save")
+    profile_save.add_argument("--name", required=True)
+    profile_save.add_argument("--replace", action="store_true")
+    profile_show = profile_sub.add_parser("show")
+    profile_show.add_argument("--name", required=True)
+    profile_apply = profile_sub.add_parser("apply")
+    profile_apply.add_argument("--name", required=True)
     return parser
 
 
@@ -81,6 +114,58 @@ def _cmd_stop() -> None:
     print("Route stopped" if status.value == "stopped" else status.value.upper())
 
 
+def _cmd_volume_get(args: argparse.Namespace) -> None:
+    """Read one active L/R playback-stream percentage."""
+    role = RouteOutputRole(args.output)
+    value = _manager().get_volume(role)
+    print(f"{role.value}: {value.value}%")
+
+
+def _cmd_volume_set(args: argparse.Namespace) -> None:
+    """Set one active L/R playback-stream percentage."""
+    role = RouteOutputRole(args.output)
+    value = VolumePercent(args.percent)
+    result = _manager().set_volume(role, value)
+    print(f"{role.value}: {result.value}%")
+
+
+def _cmd_profile_save(args: argparse.Namespace) -> None:
+    """Capture both active L/R percentages into a named private profile."""
+    validate_profile_name(args.name)
+    output_a, output_b = _manager().get_volumes()
+    _profile_store().save(
+        VolumeProfile(args.name, output_a, output_b), replace=args.replace
+    )
+    print(f"Profile saved: {args.name}")
+
+
+def _cmd_profile_show(args: argparse.Namespace) -> None:
+    """Show a named profile without inspecting or changing audio."""
+    profile = _profile_store().load(args.name)
+    print(f"{profile.name}: a={profile.output_a.value}% b={profile.output_b.value}%")
+
+
+def _cmd_profile_apply(args: argparse.Namespace) -> None:
+    """Apply a named profile explicitly to the active L/R route."""
+    profile = _profile_store().load(args.name)
+    output_a, output_b = _manager().set_volumes(profile.output_a, profile.output_b)
+    print(f"Profile applied: {profile.name} (a={output_a.value}% b={output_b.value}%)")
+
+
+def _cmd_volume(args: argparse.Namespace) -> None:
+    """Dispatch volume and profile commands after parser validation."""
+    if args.volume_command == "get":
+        _cmd_volume_get(args)
+    elif args.volume_command == "set":
+        _cmd_volume_set(args)
+    elif getattr(args, "profile_command", None) == "save":
+        _cmd_profile_save(args)
+    elif getattr(args, "profile_command", None) == "show":
+        _cmd_profile_show(args)
+    elif getattr(args, "profile_command", None) == "apply":
+        _cmd_profile_apply(args)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Parse and execute one CLI command with safe user-facing errors."""
     parser = build_parser()
@@ -97,7 +182,16 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "stop":
             _cmd_stop()
             return 0
-    except (RouteLifecycleError, RouteSessionError, SessionStoreError) as error:
+        if args.command == "volume":
+            _cmd_volume(args)
+            return 0
+    except (
+        RouteLifecycleError,
+        RouteSessionError,
+        SessionStoreError,
+        VolumeProfileError,
+        ValueError,
+    ) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
     return 1

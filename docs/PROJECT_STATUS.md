@@ -2,11 +2,11 @@
 
 ## Current phase
 
-**F01 — dual audio engine: closure pending owner approval.** F00-001 through
+**F02-001 — route volume: pending review.** F00-001 through
 F00-004 and F01-001 through F01-005 are integrated in `dev`. The local CLI now
 supports discovery, mono duplication, L/R channel routing, status, stop, and
-private cross-process recovery. Volume, latency, physical audibility,
-synchronization, and JBL compatibility remain open.
+private cross-process recovery. CLI volume profiles, latency, physical
+audibility, synchronization, and JBL compatibility remain open.
 
 ## Verified repository state
 
@@ -201,6 +201,22 @@ loopbacks targeted their intended sinks and `paplay` exited 0. Stop removed
 the record, virtual sink, and three modules while preserving the default sink.
 This remains software/transport evidence only: physical audibility,
 synchronization, and JBL compatibility are not established.
+
+## DJ-F02-001 route volume
+
+ F02-001 adds typed `VolumePercent` values from 0 through 100 and application/
+session-manager operations for the active L/R route only. The adapter changes
+the owned loopback's playback stream with `pactl set-sink-input-volume`, after
+freshly verifying route ownership, loopback role, observed destination, unique
+stream owner, and stream index; it reads back the result and rejects races or
+inconsistent channel data. It never changes `set-sink-volume`, mute, defaults,
+mono combine-sink routes, or unrelated streams.
+
+CLI commands, persistent volume profiles, and mono volume behavior are deferred
+to F02-002. The operation is bounded but `pactl` calls are not atomic with
+PipeWire observation, so a concurrent stream replacement is detected by
+revalidation/readback rather than made impossible. No physical or real audio
+test was run for this work unit.
 
 The session record lives under `$XDG_RUNTIME_DIR/dual-jbl-sound/`, requires a
 user-owned 0700 directory and 0600 record/lock files, uses a non-blocking

@@ -10,7 +10,7 @@ latencia, recepción AirPlay desde un iPhone y una futura interfaz web local.
 
 ## Estado real
 
-El repositorio se encuentra en la fase F01. El MVP puede listar sinks mediante
+El repositorio se encuentra en la fase F02-001. El MVP puede listar sinks mediante
 PipeWire/PulseAudio y crear, consultar y detener rutas mono o L/R temporales
 hacia dos salidas mediante el CLI. El estado activo se guarda únicamente en
 `$XDG_RUNTIME_DIR` para permitir start/status/stop en procesos separados.

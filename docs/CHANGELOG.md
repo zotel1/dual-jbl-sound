@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — DJ-F02-004
+
+### Changed
+
+- Documented the deferred physical-validation handoff after an authorized
+  microphone baseline failed its signal-quality criterion; no offset or acoustic
+  synchronization claim was made.
+
+### Limits
+
+- F02 software implementation is complete for L/R volume/profiles and requested
+  fixed delay, but physical audibility, JBL reference validation, synchronization,
+  and mono volume remain open.
+
 ## Unreleased — DJ-F02-003
 
 ### Added

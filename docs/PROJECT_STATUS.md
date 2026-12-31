@@ -2,12 +2,13 @@
 
 ## Current phase
 
-**F02-003 — fixed L/R delay: pending review.** F00-001 through
+**F02-004 — physical validation handoff: pending controlled retest.** F00-001 through
 F00-004 and F01-001 through F01-005 are integrated in `dev`. The local CLI now
 supports discovery, mono duplication, L/R channel routing, status, stop, and
 private cross-process recovery. F02-001 route-stream volume is integrated
-locally; F02-002 adds explicit CLI operations and named profiles. F02-003 adds
-bounded fixed delay requests at route creation. Physical
+integrated; F02-002 adds explicit CLI operations and named profiles; F02-003
+adds bounded fixed delay requests at route creation. F02-004 documents the
+deferred physical acceptance retest. Physical
 audibility, synchronization, and JBL compatibility remain open.
 
 ## Verified repository state
@@ -272,8 +273,8 @@ records without delay fields remain compatible as 0/0.
 The implementation relies on PipeWire/Pulse `module-loopback` creation latency.
 It is a manual software delay request, not a guaranteed acoustic offset, live
 adjustment, automatic calibration, or synchronization proof. Changing it
-requires explicit stop/start. Physical/virtual delay measurement remains
-pending review; no real delay test was run by Codex.
+requires explicit stop/start. The implementation is integrated; virtual and
+transport evidence is recorded, while acoustic acceptance remains open.
 
 Dot later measured the virtual graph in an isolated PipeWire 1.4.2/WirePlumber
 0.5.8 policy session using two stereo virtual outputs and a common-clock
@@ -289,6 +290,22 @@ stereo stream with both sinks RUNNING and `paplay` successful. Stop cleaned all
 resources and preserved master, mute, and default state. This confirms the
 software path and requested-module placement only: no physical audibility,
 acoustic offset, synchronization, or JBL compatibility was established.
+
+## DJ-F02-004 physical validation handoff
+
+Cristian postponed physical acceptance until a controlled acoustic environment
+is available. Dot attempted one authorized microphone baseline with G435 and
+WH-CH520 near the notebook microphone: both A2DP, route volumes 100, five
+130 ms synthetic 600/1400 Hz pulses separated by 800 ms, and RAM-only capture.
+Signal-to-noise and peak criteria did not detect all five frequency events
+reliably, so no offset was inferred, no compensation was applied, and the
+recording was discarded. Stop/status cleanup succeeded; master, mute, default,
+microphone gain, and temporary recording state remained unchanged.
+
+F02 is software-complete for L/R stream volume, explicit profiles, and fixed
+requested delay, but physical audibility, acoustic offset, JBL reference
+validation, synchronization, and mono volume remain open. F03 requires separate
+authorization.
 
 The session record lives under `$XDG_RUNTIME_DIR/dual-jbl-sound/`, requires a
 user-owned 0700 directory and 0600 record/lock files, uses a non-blocking

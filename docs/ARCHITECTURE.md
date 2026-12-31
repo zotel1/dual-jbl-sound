@@ -40,13 +40,12 @@ The CLI and future web application are thin clients of application services.
 The web API should bind to localhost by default and require an explicit
 authentication design before any wider network exposure.
 
-## Initial routing direction
+## Current routing direction
 
-PipeWire `combine-stream` is the preferred first routing strategy because it
-can expose a virtual sink and forward audio to matched outputs. Its latency
-compensation must be validated against real Bluetooth devices. Independent
-streams or explicit links remain alternatives when per-output control or
-recovery requires them.
+For mono, the current adapter uses `module-combine-sink`. For L/R, it uses one
+owned stereo null sink and two fixed-target mono loopbacks with explicit stream
+channel properties. Both strategies are behind the adapter and private session
+ownership boundary.
 
 ## Dependencies
 
@@ -74,6 +73,6 @@ only inside `.venv`.
 
 ## Foundation status
 
-This document describes the target architecture. The current MVP still only
-lists sinks and persists target queries; it does not implement this routing
-engine.
+This document describes the target architecture. The current MVP implements
+the local discovery and mono/LR routing engine through the CLI. Volume,
+latency, AirPlay, API, UI, and packaging remain future phases.

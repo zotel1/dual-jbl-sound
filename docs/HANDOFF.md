@@ -1,11 +1,11 @@
-# F01-005 Handoff
+# F01-006 Handoff
 
 ## Purpose
 
-This handoff records the transition from integrated F01-004 to DJ-F01-005. The
-current branch makes the verified mono route available through a local CLI
-session lifecycle. Repository tests use fakes; Dot separately performed the
-authorized live CLI validation recorded below.
+This handoff closes F01 after F01-001 through F01-005 were integrated into
+`dev` and `main`. The current MVP exposes discovery, mono/LR routing, status,
+and stop through the local CLI. Repository tests use fakes; Dot separately
+performed the authorized live validations recorded below.
 
 ## Completed in F00
 
@@ -93,7 +93,7 @@ compatibility, audibility, or synchronization.
 - `lr` is now implemented in hermetic code as a separate temporary module graph;
   latency, volume, and acoustic synchronization are not implemented.
 
-The implementation remains pending review. Dot's authorized live validation
+The implementation is integrated. Dot's authorized live validation
 created one temporary mono route on Debian with PipeWire 1.4.2 and BlueZ 5.84,
 using Logitech G435 and Sony WH-CH520, both observed as A2DP. A single low-
 amplitude 440 Hz synthetic flow ran for 5 seconds through the virtual sink;
@@ -122,9 +122,9 @@ and other sensitive identifiers are intentionally omitted.
 - State directory/file/lock permissions, runtime-root and dangling-symlink
   rejection, schema/ownership validation, atomic replacement, and non-blocking
   locking on a stable inode are covered by tests.
-- `lr`, GUI/API, volume, latency, and daemon/service work remain out of scope.
+- GUI/API, volume, latency, and daemon/service work remain out of scope.
 
-F01-004 is integrated in the base branch. DJ-F01-005 remains pending review.
+F01-004 is integrated in the base branch.
 
 ## DJ-F01-005 L/R route
 
@@ -187,6 +187,30 @@ This does not verify physical audibility or acoustic synchronization; JBL
 reference-device compatibility remains pending. Private sink names, MACs,
 indices, and paths are intentionally omitted.
 
+## F01 closure and owner approval
+
+F01 acceptance is limited to typed contracts, hermetic error/lifecycle tests,
+and an explicitly authorized integrated software route session. The evidence
+is sufficient to close the local dual-audio engine phase pending Cristian's
+approval. It does not claim physical audibility, acoustic synchronization,
+latency compensation, or JBL compatibility. Hardware reference flags remain
+open for later validation.
+
+## Proposed F02 sequence (not started)
+
+1. **F02-001 — volume contracts:** model per-output volume, validate bounds and
+   read/change operations, and keep changes acotados to owned routes rather
+   than global defaults.
+2. **F02-002 — secure volume persistence/CLI:** define safe session/config
+   persistence and expose volume commands only if the ownership contract is
+   clear; do not implement yet.
+3. **F02-003 — latency model:** define offsets, measurement inputs, and a
+   supported compensation strategy without promising synchronization.
+4. **F02-004 — authorized physical validation:** measure with reference devices,
+   document uncertainty, and close only what the evidence supports.
+
+F02 requires separate authorization before implementation or physical tests.
+
 ## F10 boundary
 
 F10 is future packaging work. It includes an executable named
@@ -199,7 +223,7 @@ F10 is implemented by this handoff.
 
 ## Validation performed for this change
 
-- Git base refreshed from `origin/dev` at `99384b5d420eb7b59ab9cd72580d702b5ced8eda`.
+- Git base refreshed from `origin/dev` at `1dfa3a45105f4f79dfa7f6cd06d37117b0893605`.
 - F00 integrated baseline: 13 tests and Ruff passed in the refreshed `.venv`.
 - F01-001: `.venv/bin/python -m pytest -q` passed with 30 tests, and
   `.venv/bin/ruff check .` passed.
@@ -218,6 +242,5 @@ F10 is implemented by this handoff.
 
 ## Owner next action
 
-Review this F01-004 branch and its evidence. If approved, Cristian performs
-the push, pull request, review, and merge into `dev`. Dot must separately
-validate the real CLI lifecycle after explicit authorization.
+Review this closure on the already integrated `dev`/`main` trees and approve or
+reject the F01 closure. After approval, authorize F02-001 separately.

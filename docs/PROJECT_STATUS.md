@@ -39,19 +39,30 @@ isolated virtual audio before any trusted-LAN/iPhone validation.
 ## DJ-F03-003 owned PCM bridge
 
 The bridge contract accepts only S16LE stereo frames at 44.1 kHz from a
-`BinaryIO` source and builds a fixed `pw-play` argv with `--target=0`,
-`node.autoconnect=false`, `node.dont-reconnect=true`, and
+`BinaryIO` source and builds a fixed `pw-play` argv targeting the exact
+route-owned sink name, with `node.dont-reconnect=true` and
 `node.dont-fallback=true`. It validates an ACTIVE owned route before process
-creation, observes exact stream/sink ports and client PID/UID through the concrete graph adapter,
-creates exactly two owned links, checks the graph before each write, and
-terminates its own process and verifies that its links disappear on EOF, truncation, target loss, or failure.
+creation, observes exact stream/sink ports and client PID/UID through the
+concrete graph adapter, waits for exactly two native FL/FR links, checks the
+graph before each write, and terminates its own process while verifying that
+its stream and links disappear on EOF, truncation, target loss, or failure.
 
-The concrete adapter now uses bounded `pw-dump` JSON inspection and fixed
-numeric `pw-link` commands, while `airplay bridge` is a foreground stdin
-entrypoint. It does not create routes, open sockets, store audio, or start an
-AirPlay receiver. No live `pw-*` execution has been performed by Codex; Dot
-must validate the graph and PCM flow in isolated virtual audio before F03-004
-LAN/iPhone work.
+The concrete adapter uses bounded read-only `pw-dump` JSON inspection; it does
+not mutate links with `pw-link`. The `airplay bridge` command is a foreground
+stdin entrypoint. It does not create routes, open sockets, store audio, or
+start an AirPlay receiver.
+
+Dot's authorized isolated virtual validation on PipeWire 1.4.2 and
+WirePlumber 0.5.8 passed for both L/R and mono: synthetic 440/880 Hz stereo
+PCM reached the exact virtual destinations with the expected channel
+separation or duplication, the bridge exited cleanly, and owned resources
+were removed. Removing the private target caused a safe failure with no
+observed fallback to another sink; a later stop completed cleanly and the
+default remained unchanged. This is virtual PCM evidence only, not AirPlay,
+iPhone, LAN, physical audibility, synchronization, or JBL validation. A
+concurrent route stop can encounter the bridge's inspection lock; supervisors
+must stop the bridge before stopping its route. Atomicity against external
+changes is not claimed.
 
 ## Verified repository state
 

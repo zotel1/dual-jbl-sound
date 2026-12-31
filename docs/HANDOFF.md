@@ -215,15 +215,20 @@ must not be inferred from software or virtual tests.
 
 ## F03 AirPlay sequence
 
-F03-001 is integrated as a read-only capability probe. F03-002 now defines a
-pure receiver plan: private config, explicit interface, bounded non-privileged
+F03-001 is integrated as a read-only capability probe. F03-002 defines a pure
+receiver plan: private config, explicit interface, bounded non-privileged
 ports, mandatory password, Avahi discovery, and stdout audio output. It does
-not install or start Shairport Sync. F03-003 now contains an owned PCM bridge contract and concrete graph adapter
-with fail-closed target loss handling. A concrete `pw-dump`/`pw-link` graph adapter and foreground `airplay bridge`
-entrypoint now exist. No live execution has been performed; virtual-audio
-validation remains required before any trusted-LAN iPhone test. The configured interface must not be treated as listener or
-firewall containment; verify the actual network boundary first. AirPlay generation, audibility, and synchronization remain
-unproven.
+not install or start Shairport Sync. F03-003 contains an owned PCM bridge and
+read-only `pw-dump` graph adapter; `airplay bridge` targets the exact
+route-owned sink through native `pw-play` links and fails closed on target
+loss. Dot's authorized isolated virtual validation passed L/R channel
+separation, mono stereo duplication, exact link ownership, and cleanup after
+EOF and target removal. This is not AirPlay/iPhone/LAN, physical audibility,
+synchronization, or JBL evidence. The configured interface must not be
+treated as listener or firewall containment; verify the actual network
+boundary before any LAN advertisement. A supervisor must stop the bridge
+before stopping its route because concurrent inspection can hold the session
+lock.
 
 ## DJ-F02-001 route volume scope
 

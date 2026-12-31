@@ -165,15 +165,15 @@
 
 - Documented the unchanged-production comparison between the current
   `module-combine-sink` mono route and an experimental stereo null-sink plus two
-  stereo-loopback route. A private 10-second smoke run materialized both
-  variants and observed zero estimated 100 ms gap bins in active monitor
-  windows.
+  stereo-loopback route. Two isolated 60-second runs transferred exact bytes,
+  observed zero 10 ms digital gaps in active windows, detected all 11 markers,
+  and measured under 0.6% channel differences in the virtual graph.
 
 ### Limits
 
-- The smoke run was shorter than the requested 60-second protocol and is not
-  sufficient to select a winner. The comparison remains virtual evidence only;
-  it does not establish Bluetooth, acoustic, radio, or synchronization behavior.
+- The comparison remains virtual evidence only; it does not establish
+  Bluetooth, acoustic, radio, or synchronization behavior, and it does not
+  select a production winner. Capture startup/drain spans differ explicitly.
 
 ## Unreleased — DJ-F03-009
 

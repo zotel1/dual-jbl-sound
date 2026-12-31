@@ -287,15 +287,28 @@ null sink feeding two stereo loopbacks with both endpoints fixed, `remix=no`,
 explicit FL/FR properties, and no fallback. The two-loopback path is
 experimental and does not replace the product route.
 
-A private PipeWire 1.4.2/WirePlumber 0.5.8/PipeWire-Pulse smoke run materialized
-both variants, captured both null-sink monitors, and observed successful
-playback with zero estimated 100 ms gap bins in the active capture windows.
-The run lasted 10 seconds rather than the requested 60 seconds, so startup and
-drain timing make its RMS values non-comparable and no architecture winner is
-claimed. The full protocol remains to be implemented as a reproducible
-temporary tool if authorized: bytes, RMS, 10 ms digital gaps, queue metrics,
-startup/steady windows, and cleanup/default preservation only. This virtual
-test cannot establish Bluetooth, acoustic latency, radio behavior, or sync.
+Dot completed two separate private runs with isolated runtime/config/state/data
+paths, separate DBus addresses, PipeWire 1.4.2, WirePlumber 0.5.8,
+PipeWire-Pulse, and only the two test null sinks. Each used 6,000 paced 10 ms
+blocks of identical 44.1 kHz S16LE stereo PCM (440 Hz L, 880 Hz R, amplitude
+1,800), 100 ms doubled-amplitude markers every 5 seconds from 5 through 55 s,
+and 300 ms stream-local latency. Both routes transferred exactly 10,584,000
+input/output bytes; wall times were 61.174/61.124 s. Post-start waits were
+56.306/56.316 s and ended with data, not underruns. Queue high-water/current
+was 56,448/0 and 54,684/0 bytes, producer max read 15.468/14.718 ms, maximum
+write 109.672/104.114 ms, and capacity waits zero in both.
+
+Both monitor pairs had zero 10 ms digital gaps in active/steady windows. Active
+capture spans were 59,050/59,170 ms for combine and 59,090/59,130 ms for
+loopbacks, so startup/drain differences remain explicit. RMS values were
+combine 1,273.51/1,270.51 and loopbacks 1,269.02/1,275.48; channel differences
+were below 0.6%. All 11 markers were detected on both destinations and relative
+drift was 0 ms at 10 ms resolution. This is virtual stereo duplication only,
+not acoustic synchronization or Bluetooth/radio evidence, and no production
+winner is selected. Default, STOPPED state, null sinks, modules, and temporary
+files were cleaned. An initial loopback preflight failed safely due to missing
+`pulse.module.id` ownership parsing; no audio started, and the corrected run
+verified module ownership with that property and source/sink indices.
 
 ## Verified repository state
 

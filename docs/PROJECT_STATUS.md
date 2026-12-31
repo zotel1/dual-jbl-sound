@@ -88,6 +88,32 @@ receiver, mDNS advertisement, listener, LAN traffic, hardware, or service was
 started. A future validation must establish containment independently, then
 test on the trusted hotspot before any iPhone or AirPlay acceptance claim.
 
+## DJ-F03-005 AirPlay containment preparation
+
+This work adds only a pure nftables `inet` table/chain plan and a read-only
+gate. The plan accepts Shairport's exclusive TCP/UDP ports only on the exact
+operator-selected IPv4 interface/source/destination and drops those same ports
+for every other path, including IPv6; it does not touch 5353/Avahi, flush any
+rules, or modify another table. The reader uses fixed absolute read-only
+`nft -j list table`, `ip -j address show`, and `ip -j route get` commands with
+bounded timeouts and fails closed on malformed, incomplete, or non-exact
+snapshots. The gate revalidates the firewall and peer route on every check and
+must remain active until the receiver is stopped.
+
+No host nft command, network listener, mDNS, firewall change, hotspot, or
+hardware test was executed. Dot additionally validated the rendered plan and
+read-only gate inside isolated temporary network namespaces with nftables
+1.1.3: the exact peer TCP/UDP ports passed, other IPv4/IPv6 paths were
+dropped, unrelated ports remained allowed, and the gate rejected an extra
+local IPv4 until it was removed. This was synthetic namespace traffic, not
+AirPlay or physical audio. The owner must independently verify the iPhone hotspot,
+peer IPv4, local interface/address, free exclusive ports, and any IPv6 state
+before an authorized temporary firewall operation. The plan does not claim
+atomicity against external firewall changes or prove that the peer is an
+iPhone; those are operator checks. It covers only the declared Shairport
+classic TCP/UDP sockets; any additional receiver socket requires an explicit
+plan update and a new gate review.
+
 ## Verified repository state
 
 - F01-005 is integrated in `dev` at `1dfa3a45105f4f79dfa7f6cd06d37117b0893605`

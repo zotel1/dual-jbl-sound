@@ -268,6 +268,18 @@ volume when both devices are used remains unmeasured; no volume/global setting
 was changed. This narrows the hypothesis space but does not establish a cause
 or synchronization. A second real device is required for dual comparison.
 
+An additional private digital volume control on software base `6126c4a` used
+two null sinks, a 6-second 440 Hz S16LE stereo tone, and 300 ms stream-local
+latency. Stable RAM-monitor RMS medians were 1,272.79 for direct A and B and
+1,272.79 for both outputs of the real mono `module-combine-sink` route, a
+0.000 dB difference at 100% in that virtual graph. Sink/source-stream volumes
+were 100%, default was preserved, and STOPPED cleanup passed. This does not
+establish acoustic equality or explain the user's two-device volume perception;
+per-sink/stream policy, profiles, source, and device behavior remain open. No
+gain or global setting was changed. The next step is a virtual combine-versus-
+two-loopback comparison with matched RMS/gap/latency controls before another
+dual-device trial.
+
 ## Verified repository state
 
 - F01-005 is integrated in `dev` at `1dfa3a45105f4f79dfa7f6cd06d37117b0893605`

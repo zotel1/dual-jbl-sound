@@ -185,6 +185,12 @@
   single-output metrics are not directly comparable to the dual bridge
   harness; no cause, synchronization, or volume difference was proven.
 
+- Added the private digital volume control result: at 100% in a two-null-sink
+  graph, direct single-output and the real mono combine route both measured
+  RMS 1,272.79 per output (0.000 dB difference). This is virtual software
+  evidence only, not acoustic equality or a reason to raise gain. A matched
+  combine-versus-two-loopback virtual comparison remains the next diagnostic.
+
 ## Unreleased — DJ-F03-008
 
 ### Added

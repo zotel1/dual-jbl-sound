@@ -465,6 +465,19 @@ but does not prove a cause in dual-device scheduling, radio behavior, feeder
 differences, or hardware. A second real device is required for the next dual
 comparison.
 
+Dot also measured a private digital volume control on the same software base:
+two null sinks, a 6-second 440 Hz synthetic stereo tone, and stream-local
+300 ms latency. Stable RAM-monitor RMS medians were 1,272.79 for direct A and
+B, and 1,272.79 for both outputs of the real mono `module-combine-sink` route;
+the measured difference was 0.000 dB at 100% in this isolated graph. Sink and
+source-stream volumes remained at 100%, and default/STOPPED cleanup passed.
+This rules out an inherent gain division in that virtual 100% path only. It is
+not acoustic equality and does not explain possible per-sink/stream policy,
+profile, source, or device differences. No gain increase or global setting was
+applied. The next diagnostic is a virtual comparison of the existing combine
+route against the two-loopback L/R architecture, with equal source, latency,
+RMS, and gap measurements, before any second-device retest.
+
 ## DJ-F02-001 route volume scope
 
 F02-001 is the first authorized F02 work unit. It adds only typed application

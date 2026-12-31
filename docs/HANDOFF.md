@@ -646,3 +646,29 @@ F10 is implemented by this handoff.
 Review the F02-004 handoff on the integrated `dev`/`main` trees. Keep physical
 acceptance open until a controlled acoustic retest is approved and produces
 repeatable evidence. F03 requires separate authorization.
+
+## DJ-F03-011 experiment findings — NO-GO
+
+The experimental stereo-loopback mono candidate is intentionally not part of
+this `dev`/`main` tree. Its implementation remains preserved on
+`feature/DJ-F03-011-experimental-stereo-loopbacks` at `acd3e56` for audit and
+reference; no code from that branch is promoted by this handoff.
+
+Dot's isolated virtual audit verified the graph and lifecycle: one stereo null
+sink, two stereo loopbacks, exact FL/FR endpoints at both destinations,
+`pulse.module.id` ownership, no-fallback/no-reconnect flags, digital channel
+mapping, clean loss handling, STOPPED cleanup, and unchanged default sink.
+
+The authorized physical comparison was a NO-GO. With G435 and WH-CH520 both
+connected over A2DP, the experimental route ran for 60 seconds and both sinks
+were RUNNING, but Cristian heard only Sony. A direct G435 control with the same
+kind of synthetic signal was heard continuously, and a later control using the
+original combine route was heard on both outputs. A subsequent experimental
+volume retry was ambiguous and is not treated as positive evidence. Digital
+RMS observations were similar between outputs, but they do not prove
+continuity, audibility, synchronization, or a root cause.
+
+Decision: keep `module-combine-sink` as the only product mono implementation;
+do not expose, default, merge, or physically retest the experimental topology
+without a new explicit decision. No MACs, IPs, ephemeral IDs, raw logs, or
+recordings are included.

@@ -147,10 +147,17 @@
 ### Limits
 
 - No samples, endpoint identities, stderr, or per-block logs are retained. The
-  60-second isolated comparison protocol and physical diagnosis remain open.
-  The aggregates locate observable waiting stages but do not distinguish
-  intentional receiver idle from packet loss or attribute a cause to network,
-  Bluetooth, or acoustics.
+  isolated 60-second comparison was completed only in a private virtual
+  PipeWire/WirePlumber session. Its aggregates locate observable waiting stages
+  but do not distinguish intentional receiver idle from packet loss or
+  attribute a cause to network, Bluetooth, or acoustics.
+- The continuous 300 ms run transferred exactly 10,588,160 bytes in 60.024 s;
+  controlled 300/500 ms pause runs preserved exact byte counts and showed
+  estimated digital monitor gaps up to 460/420 ms respectively. These 10 ms-bin
+  RAM-monitor estimates are not acoustic measurements, do not establish that
+  500 ms is globally better, and do not close physical AirPlay acceptance.
+- All isolated runs cleaned up their resources and preserved STOPPED/default
+  state. Real AirPlay and physical validation remain separate work.
 
 ## Unreleased — DJ-F02-003
 

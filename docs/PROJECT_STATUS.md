@@ -178,10 +178,23 @@ input; EOF, error, and cancellation are not starvation events. The clock is
 injectable for deterministic measurement tests, not for fail-closed timeouts or
 health checks. No samples, endpoint identities, stderr, or per-block logs are
 retained. These aggregates locate where waiting occurred, but cannot tell
-intentional receiver idle from packet loss or prove acoustic gaps. A future
-isolated comparison should run at least 60 seconds with continuous synthetic PCM
-plus reproducible pauses, compare 300/500 ms stream-local latency, and report
-the aggregates before another physical trial.
+intentional receiver idle from packet loss or prove acoustic gaps. Dot completed
+the isolated comparison in a private PipeWire/WirePlumber session with two null
+sinks and synthetic 44.1 kHz S16LE stereo PCM. The continuous 300 ms run lasted
+60.024 s and transferred exactly 10,588,160 bytes through the pipeline and
+monitors; post-start queue waits and empty events were zero. Maximum producer
+read was 55 ms, write-capacity wait 58 ms, and only an initial estimated 100 ms
+digital-monitor gap appeared. With controlled 150 ms and 800 ms pauses (0.950 s
+total), 300 ms produced 782 ms maximum producer read, 194 ms post-start queue
+wait, 3 empty polls in 1 episode, 30 ms write-capacity wait, and 460 ms maximum
+estimated monitor gap. The 500 ms run produced 767 ms, 201 ms, 4 polls in 1
+episode, 21 ms, and 420 ms, respectively; both retained exact byte counts.
+
+This was a private virtual/RAM-monitor test, not AirPlay, Bluetooth, acoustic,
+microphone, or hardware validation. Gap estimates use 10 ms digital bins and
+cannot identify a root cause or establish that 500 ms is globally better. All
+resources were cleaned up and STOPPED/default state was preserved. Real AirPlay
+testing and physical acceptance remain separately authorized work.
 
 ## Verified repository state
 

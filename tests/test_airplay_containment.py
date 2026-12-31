@@ -46,6 +46,7 @@ def _payload(plan: AirPlayContainmentPlan) -> dict[str, Any]:
                     "name": plan.chain_name,
                     "type": "filter",
                     "hook": "input",
+                    "prio": 0,
                     "policy": "accept",
                 }
             },
@@ -56,10 +57,10 @@ def _payload(plan: AirPlayContainmentPlan) -> dict[str, Any]:
                         "table": plan.table_name,
                         "chain": plan.chain_name,
                         "comment": marker,
-                        "expr": [],
+                        "expr": plan.expected_rule_expressions()[index],
                     }
                 }
-                for marker in plan.expected_rule_signatures()
+                for index, marker in enumerate(plan.expected_rule_signatures())
             ],
         ]
     }
@@ -80,10 +81,19 @@ class Runner:
             "address": [
                 {
                     "ifname": self.plan.interface,
+                    "flags": ["UP"],
+                    "operstate": "UP",
                     "addr_info": [{"family": "inet", "local": self.plan.local_ipv4}],
                 }
             ],
-            "route": [{"dev": self.plan.interface, "prefsrc": self.plan.local_ipv4}],
+            "route": [
+                {
+                    "dst": self.plan.peer_ipv4,
+                    "dev": self.plan.interface,
+                    "prefsrc": self.plan.local_ipv4,
+                    "flags": [],
+                }
+            ],
         }
 
     def __call__(self, args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -103,10 +113,11 @@ def test_plan_renders_only_owned_ports_and_no_flush_or_avahi_rule():
     """Render additive exact accepts and drops without touching unrelated traffic."""
     rendered = _plan().render()
 
-    assert "add table inet dual_jbl_airplay_abc123" in rendered
+    assert "create table inet dual_jbl_airplay_abc123" in rendered
     assert 'iifname "wlan0" ip saddr 192.0.2.20 ip daddr 192.0.2.10' in rendered
     assert "tcp dport 55000" in rendered
-    assert "udp dport { 56001-56010 }" in rendered
+    assert "udp dport 56001-56010" in rendered
+    assert "}}" not in rendered
     assert "drop comment" in rendered
     assert "flush" not in rendered
     assert "5353" not in rendered
@@ -122,6 +133,9 @@ def test_plan_renders_only_owned_ports_and_no_flush_or_avahi_rule():
         ("tcp_port", 80),
         ("udp_port_range", 33),
         ("table_name", "table-name"),
+        ("table_name", "input"),
+        ("peer_ipv4", "127.0.0.1"),
+        ("peer_ipv4", "192.0.2.10"),
     ],
 )
 def test_plan_rejects_unsafe_or_unbounded_values(field: str, value: object):
@@ -144,12 +158,15 @@ def test_reader_uses_only_fixed_read_commands_and_gate_revalidates():
     assert gate.verified() is True
     assert runner.calls == [
         ["/usr/sbin/nft", "-j", "list", "table", "inet", plan.table_name],
-        ["/usr/sbin/ip", "-j", "address", "show", "dev", plan.interface],
-        ["/usr/sbin/ip", "-j", "route", "get", plan.peer_ipv4],
+        ["/usr/bin/ip", "-j", "address", "show", "dev", plan.interface],
+        ["/usr/bin/ip", "-j", "route", "get", plan.peer_ipv4],
     ] * 2
 
 
-@pytest.mark.parametrize("mutation", ["policy", "markers", "interface", "peer", "ipv6"])
+@pytest.mark.parametrize(
+    "mutation",
+    ["policy", "markers", "interface", "peer", "ipv6", "expr", "order", "verdict", "prio", "flags"],
+)
 def test_gate_fails_closed_for_snapshot_deviations(mutation: str):
     """Reject missing rules, chain bypass, wrong route, interface, or IPv6 state."""
     plan = _plan()
@@ -162,10 +179,31 @@ def test_gate_fails_closed_for_snapshot_deviations(mutation: str):
         runner.payloads["address"][0]["ifname"] = "eth0"
     elif mutation == "peer":
         runner.payloads["route"][0]["dev"] = "eth0"
-    else:
+    elif mutation == "ipv6":
         runner.payloads["nft"]["nftables"].append(
-            {"rule": {"comment": "ipv6_accept", "expr": []}}
+            {
+                "rule": {
+                    "family": "ip6",
+                    "table": plan.table_name,
+                    "chain": plan.chain_name,
+                    "comment": "ipv6_accept",
+                    "expr": [],
+                }
+            }
         )
+    elif mutation == "expr":
+        runner.payloads["nft"]["nftables"][2]["rule"]["expr"] = []
+    elif mutation == "order":
+        runner.payloads["nft"]["nftables"][2], runner.payloads["nft"]["nftables"][3] = (
+            runner.payloads["nft"]["nftables"][3],
+            runner.payloads["nft"]["nftables"][2],
+        )
+    elif mutation == "verdict":
+        runner.payloads["nft"]["nftables"][2]["rule"]["expr"][-1] = {"drop": None}
+    elif mutation == "prio":
+        runner.payloads["nft"]["nftables"][1]["chain"]["prio"] = 10
+    else:
+        runner.payloads["nft"]["nftables"][0]["table"]["flags"] = [" dormant "]
     gate = NftContainmentGate(plan, NftContainmentReader(runner=runner, timeout_seconds=0.1))
 
     assert gate.verified() is False
@@ -206,6 +244,6 @@ def test_verify_containment_rejects_duplicate_or_extra_rules():
         verify_containment(
             plan,
             snapshot.__class__(
-                **{**snapshot.__dict__, "rule_markers": snapshot.rule_markers[:-1]}
+                **{**snapshot.__dict__, "rule_signatures": snapshot.rule_signatures[:-1]}
             ),
         )

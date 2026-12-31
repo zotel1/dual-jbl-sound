@@ -100,8 +100,13 @@ bounded timeouts and fails closed on malformed, incomplete, or non-exact
 snapshots. The gate revalidates the firewall and peer route on every check and
 must remain active until the receiver is stopped.
 
-No nft command, network listener, mDNS, firewall change, hotspot, or hardware
-test was executed. The owner must independently verify the iPhone hotspot,
+No host nft command, network listener, mDNS, firewall change, hotspot, or
+hardware test was executed. Dot additionally validated the rendered plan and
+read-only gate inside isolated temporary network namespaces with nftables
+1.1.3: the exact peer TCP/UDP ports passed, other IPv4/IPv6 paths were
+dropped, unrelated ports remained allowed, and the gate rejected an extra
+local IPv4 until it was removed. This was synthetic namespace traffic, not
+AirPlay or physical audio. The owner must independently verify the iPhone hotspot,
 peer IPv4, local interface/address, free exclusive ports, and any IPv6 state
 before an authorized temporary firewall operation. The plan does not claim
 atomicity against external firewall changes or prove that the peer is an

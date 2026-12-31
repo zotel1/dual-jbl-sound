@@ -97,11 +97,13 @@
 
 ### Limits
 
-- No firewall command, sudo/root helper, receiver, mDNS, LAN, or hardware was
-  used. The owner must verify hotspot identity, addresses, free ports, and a
-  reversible privileged operation before any real containment test. The plan
-  covers only the declared classic TCP/UDP sockets; additional sockets require
-  an explicit plan update.
+- No host firewall command, sudo/root helper, receiver, mDNS, LAN, or hardware
+  was used. An isolated namespace-only nftables 1.1.3 check validated the
+  synthetic rule boundary and fail-closed extra-address behavior; it was not
+  AirPlay or physical validation. The owner must verify hotspot identity,
+  addresses, free ports, and a reversible privileged operation before any real
+  containment test. The plan covers only the declared classic TCP/UDP sockets;
+  additional sockets require an explicit plan update.
 
 ## Unreleased — DJ-F02-003
 

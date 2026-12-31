@@ -28,10 +28,30 @@ class AirPlayContainmentPlan:
     def __post_init__(self) -> None:
         """Validate names, addresses, and bounded port ranges before rendering."""
         pattern = r"[A-Za-z0-9_]{1,40}"
+        reserved = {
+            "accept",
+            "chain",
+            "drop",
+            "filter",
+            "forward",
+            "inet",
+            "input",
+            "ip",
+            "ip6",
+            "nat",
+            "output",
+            "postrouting",
+            "prerouting",
+            "table",
+            "tcp",
+            "udp",
+        }
         if not isinstance(self.table_name, str) or not re.fullmatch(pattern, self.table_name):
             raise ContainmentError("Containment table name is invalid.")
         if not isinstance(self.chain_name, str) or not re.fullmatch(pattern, self.chain_name):
             raise ContainmentError("Containment chain name is invalid.")
+        if self.table_name.lower() in reserved or self.chain_name.lower() in reserved:
+            raise ContainmentError("Containment table or chain name is reserved.")
         if not isinstance(self.interface, str) or not re.fullmatch(
             r"[A-Za-z0-9_.:-]{1,15}", self.interface
         ):
@@ -41,8 +61,16 @@ class AirPlayContainmentPlan:
                 address = ipaddress.ip_address(value)
             except ValueError as error:
                 raise ContainmentError(f"Containment {label} address is invalid.") from error
-            if address.version != 4:
+            if (
+                address.version != 4
+                or address.is_unspecified
+                or address.is_loopback
+                or address.is_multicast
+                or address.is_reserved
+            ):
                 raise ContainmentError("Containment addresses must be IPv4.")
+        if self.peer_ipv4 == self.local_ipv4:
+            raise ContainmentError("Containment peer and local addresses must differ.")
         if type(self.tcp_port) is not int or not 1024 <= self.tcp_port <= 65535:
             raise ContainmentError("Containment TCP port is invalid.")
         if type(self.udp_port_base) is not int or not 1024 <= self.udp_port_base <= 65535:
@@ -63,20 +91,20 @@ class AirPlayContainmentPlan:
         """Render an additive nft script affecting only the owned table."""
         return "\n".join(
             (
-                f"add table inet {self.table_name}",
+                f"create table inet {self.table_name}",
                 f"add chain inet {self.table_name} {self.chain_name} {{ "
-                "type filter hook input priority filter; policy accept; }}",
+                "type filter hook input priority filter; policy accept; }",
                 self._rule("tcp", f"tcp dport {self.tcp_port}", "accept", "tcp_accept"),
                 self._rule(
                     "udp",
-                    f"udp dport {{ {self.udp_port_base}-{self.udp_last_port} }}",
+                    f"udp dport {self.udp_port_base}-{self.udp_last_port}",
                     "accept",
                     "udp_accept",
                 ),
                 self._rule("tcp", f"tcp dport {self.tcp_port}", "drop", "tcp_drop"),
                 self._rule(
                     "udp",
-                    f"udp dport {{ {self.udp_port_base}-{self.udp_last_port} }}",
+                    f"udp dport {self.udp_port_base}-{self.udp_last_port}",
                     "drop",
                     "udp_drop",
                 ),
@@ -90,6 +118,52 @@ class AirPlayContainmentPlan:
             f"dual-jbl-sound:{name}"
             for name in ("tcp_accept", "udp_accept", "tcp_drop", "udp_drop")
         )
+
+    def expected_rule_expressions(self) -> tuple[list[dict[str, object]], ...]:
+        """Return the exact nft JSON expression list for each owned rule."""
+        return (
+            self._accept_expression("tcp", self.tcp_port),
+            self._accept_expression("udp", {"range": [self.udp_port_base, self.udp_last_port]}),
+            self._drop_expression("tcp", self.tcp_port),
+            self._drop_expression("udp", {"range": [self.udp_port_base, self.udp_last_port]}),
+        )
+
+    def _accept_expression(self, protocol: str, port: object) -> list[dict[str, object]]:
+        """Build the exact ordered expression list for an accepted packet."""
+        return [
+            {"match": {"op": "==", "left": {"meta": {"key": "iifname"}}, "right": self.interface}},
+            {
+                "match": {
+                    "op": "==",
+                    "left": {"payload": {"protocol": "ip", "field": "saddr"}},
+                    "right": self.peer_ipv4,
+                }
+            },
+            {
+                "match": {
+                    "op": "==",
+                    "left": {"payload": {"protocol": "ip", "field": "daddr"}},
+                    "right": self.local_ipv4,
+                }
+            },
+            self._port_match(protocol, port),
+            {"accept": None},
+        ]
+
+    def _drop_expression(self, protocol: str, port: object) -> list[dict[str, object]]:
+        """Build the exact ordered expression list for a dropped packet."""
+        return [self._port_match(protocol, port), {"drop": None}]
+
+    @staticmethod
+    def _port_match(protocol: str, port: object) -> dict[str, object]:
+        """Build one exact transport destination-port match expression."""
+        return {
+            "match": {
+                "op": "==",
+                "left": {"payload": {"protocol": protocol, "field": "dport"}},
+                "right": port,
+            }
+        }
 
     def _rule(self, protocol: str, port_expression: str, action: str, marker: str) -> str:
         """Render one exact rule with an owned marker and no unrelated matches."""
@@ -114,8 +188,9 @@ class ContainmentSnapshot:
     chain_name: str
     chain_type: str
     chain_hook: str
+    chain_priority: int
     chain_policy: str
-    rule_markers: tuple[str, ...]
+    rule_signatures: tuple[tuple[str, str], ...]
     interface: str
     local_ipv4: str
     peer_ipv4: str
@@ -123,19 +198,24 @@ class ContainmentSnapshot:
 
 def verify_containment(plan: AirPlayContainmentPlan, snapshot: ContainmentSnapshot) -> None:
     """Accept only an exact owned table, chain, rule set, interface, and route."""
-    expected = set(plan.expected_rule_signatures())
+    expected = tuple(
+        (marker, canonical_json(expression))
+        for marker, expression in zip(
+            plan.expected_rule_signatures(), plan.expected_rule_expressions(), strict=True
+        )
+    )
     if (
         snapshot.family != "inet"
         or snapshot.table_name != plan.table_name
         or snapshot.chain_name != plan.chain_name
         or snapshot.chain_type != "filter"
         or snapshot.chain_hook != "input"
+        or snapshot.chain_priority != 0
         or snapshot.chain_policy != "accept"
         or snapshot.interface != plan.interface
         or snapshot.local_ipv4 != plan.local_ipv4
         or snapshot.peer_ipv4 != plan.peer_ipv4
-        or len(snapshot.rule_markers) != len(expected)
-        or set(snapshot.rule_markers) != expected
+        or snapshot.rule_signatures != expected
     ):
         raise ContainmentError("AirPlay containment snapshot is not exact.")
 

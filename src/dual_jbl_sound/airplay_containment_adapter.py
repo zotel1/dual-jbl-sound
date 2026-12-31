@@ -47,7 +47,7 @@ class NftContainmentReader:
         self,
         runner: ContainmentCommandRunner = subprocess.run,
         nft_path: str = "/usr/sbin/nft",
-        ip_path: str = "/usr/sbin/ip",
+        ip_path: str = "/usr/bin/ip",
         timeout_seconds: float = 2.0,
     ) -> None:
         """Configure fixed absolute commands and a positive bounded timeout."""
@@ -67,7 +67,7 @@ class NftContainmentReader:
         nft = self._run([self._nft_path, "-j", "list", "table", "inet", plan.table_name])
         address = self._run([self._ip_path, "-j", "address", "show", "dev", plan.interface])
         route = self._run([self._ip_path, "-j", "route", "get", plan.peer_ipv4])
-        table, chain, markers = self._parse_nft(nft, plan)
+        table, chain, signatures = self._parse_nft(nft, plan)
         network = self._parse_network(address, route, plan)
         return ContainmentSnapshot(
             "inet",
@@ -75,8 +75,9 @@ class NftContainmentReader:
             chain["name"],
             chain["type"],
             chain["hook"],
+            chain["prio"],
             chain["policy"],
-            tuple(markers),
+            tuple(signatures),
             network.interface,
             network.local_ipv4,
             network.peer_ipv4,
@@ -115,12 +116,12 @@ class NftContainmentReader:
     @staticmethod
     def _parse_nft(
         payload: Any, plan: AirPlayContainmentPlan
-    ) -> tuple[dict[str, str], dict[str, str], list[str]]:
-        """Parse one exact nft JSON table, base chain, and rule markers."""
+    ) -> tuple[dict[str, object], dict[str, object], list[tuple[str, str]]]:
+        """Parse one exact nft JSON table, base chain, and ordered rules."""
         if not isinstance(payload, Mapping) or not isinstance(payload.get("nftables"), list):
             raise ContainmentError("Containment nft JSON shape is invalid.")
-        table: dict[str, str] | None = None
-        chain: dict[str, str] | None = None
+        table: dict[str, object] | None = None
+        chain: dict[str, object] | None = None
         rule_items: list[Mapping[str, Any]] = []
         for item in payload["nftables"]:
             if not isinstance(item, Mapping):
@@ -131,6 +132,7 @@ class NftContainmentReader:
                     table is not None
                     or candidate.get("family") != "inet"
                     or candidate.get("name") != plan.table_name
+                    or "flags" in candidate
                 ):
                     raise ContainmentError("Containment table snapshot is ambiguous.")
                 table = {"family": candidate.get("family"), "name": candidate.get("name")}
@@ -147,11 +149,12 @@ class NftContainmentReader:
                     "name": candidate.get("name"),
                     "type": candidate.get("type"),
                     "hook": candidate.get("hook"),
+                    "prio": candidate.get("prio"),
                     "policy": candidate.get("policy"),
                 }
             if isinstance(item.get("rule"), Mapping):
                 rule_items.append(item["rule"])
-        markers: list[str] = []
+        signatures: list[tuple[str, str]] = []
         for rule in rule_items:
             if (
                 rule.get("family") != "inet"
@@ -161,14 +164,18 @@ class NftContainmentReader:
             ):
                 raise ContainmentError("Containment rule ownership is invalid.")
             comment = rule.get("comment")
-            if not isinstance(comment, str):
+            if not isinstance(comment, str) or not isinstance(rule.get("expr"), list):
                 raise ContainmentError("Containment rule comment is missing.")
-            markers.append(comment)
-        if table is None or chain is None or len(markers) != 4:
+            signatures.append(
+                (comment, json.dumps(rule["expr"], sort_keys=True, separators=(",", ":")))
+            )
+        if table is None or chain is None or len(signatures) != 4:
             raise ContainmentError("Containment nft snapshot is incomplete.")
-        if any(not isinstance(value, str) for value in (*table.values(), *chain.values())):
+        if any(not isinstance(value, str) for value in table.values()) or any(
+            not isinstance(value, str) for key, value in chain.items() if key != "prio"
+        ) or type(chain.get("prio")) is not int or chain.get("prio") != 0:
             raise ContainmentError("Containment nft snapshot has invalid fields.")
-        return table, chain, markers
+        return table, chain, signatures
 
     @staticmethod
     def _parse_network(address: Any, route: Any, plan: AirPlayContainmentPlan) -> _NetworkSnapshot:
@@ -180,7 +187,12 @@ class NftContainmentReader:
         ):
             raise ContainmentError("Containment interface snapshot is ambiguous.")
         interface = address[0].get("ifname")
-        if interface != plan.interface or not isinstance(address[0].get("addr_info"), list):
+        if (
+            interface != plan.interface
+            or address[0].get("operstate") != "UP"
+            or "UP" not in address[0].get("flags", [])
+            or not isinstance(address[0].get("addr_info"), list)
+        ):
             raise ContainmentError("Containment interface snapshot is invalid.")
         ipv4 = [
             item.get("local")
@@ -191,7 +203,12 @@ class NftContainmentReader:
             raise ContainmentError("Containment local IPv4 snapshot is not exact.")
         if not isinstance(route, list) or len(route) != 1 or not isinstance(route[0], Mapping):
             raise ContainmentError("Containment peer route snapshot is ambiguous.")
-        if route[0].get("dev") != plan.interface or route[0].get("prefsrc") != plan.local_ipv4:
+        if (
+            route[0].get("dst") != plan.peer_ipv4
+            or route[0].get("dev") != plan.interface
+            or route[0].get("prefsrc") != plan.local_ipv4
+            or "gateway" in route[0]
+        ):
             raise ContainmentError("Containment peer route does not match the plan.")
         return _NetworkSnapshot(plan.interface, plan.local_ipv4, plan.peer_ipv4)
 

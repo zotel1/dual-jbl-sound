@@ -258,12 +258,16 @@ destination; the same ports are dropped for other paths, including IPv6. The
 gate reads the exact table and chain plus `ip -j` interface/address/peer-route
 snapshots through fixed absolute commands and revalidates them on each check.
 
-No automatic sudo/root helper, firewall mutation, LAN listener, or CLI bypass
-exists. Before a future authorized run, Cristian must verify the hotspot is
+No automatic sudo/root helper, host firewall mutation, LAN listener, or CLI
+bypass exists. Dot validated the plan and gate in isolated temporary network
+namespaces with nftables 1.1.3: authorized synthetic TCP/UDP traffic passed,
+other IPv4/IPv6 paths were dropped, unrelated ports stayed allowed, and an
+extra local IPv4 caused the gate to fail closed. This did not involve AirPlay,
+the host firewall, or hardware. Before a future authorized run, Cristian must verify the hotspot is
 the iPhone hotspot, identify the exact peer/local addresses and interfaces,
 confirm the exclusive ports are free, and choose a temporary privileged
 firewall mechanism with rollback. Stop the receiver before removing the owned
-barrier. No real containment or AirPlay validation has occurred in this task.
+barrier. No real host containment or AirPlay validation has occurred in this task.
 The plan covers only the declared Shairport classic TCP/UDP sockets; any
 additional socket must be added explicitly and re-verified.
 

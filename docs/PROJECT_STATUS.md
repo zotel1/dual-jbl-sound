@@ -2,7 +2,7 @@
 
 ## Current phase
 
-**F03-001 — AirPlay feasibility: capability probe only.** F00-001 through
+**F03-002 — AirPlay receiver plan: no runtime.** F00-001 through
 F00-004 and F01-001 through F01-005 are integrated in `dev`. The local CLI now
 supports discovery, mono duplication, L/R channel routing, status, stop, and
 private cross-process recovery. F02-001 route-stream volume is integrated; F02-002 adds explicit CLI operations
@@ -13,6 +13,28 @@ synchronization, and JBL compatibility remain open.
 F03-001 adds only a read-only capability probe for an already-installed
 `shairport-sync`. It does not install packages, start a receiver, publish mDNS,
 open ports, or claim AirPlay 1/2 compatibility.
+
+## DJ-F03-002 receiver plan
+
+Dot verified the official Debian Trixie candidate `shairport-sync 4.3.7-1` in
+temporary extracted files only; the package was not installed and its postinst
+was not executed. Read-only `--version` and `--help` reported PulseAudio,
+stdout, pipe, dummy, and Avahi backends. This remains classic AirPlay 1
+candidate evidence, not an AirPlay 2 claim.
+
+The pure plan model validates a safe ASCII announcement name and interface,
+mandatory strong password, RTSP port 1024–65535, and bounded UDP base/range of 10–32 without overflow. Its allowlist renders stereo `stdout` output with Avahi and
+builds only `shairport-sync -c <private-config> -o stdout`; secrets never enter
+argv. No filesystem writer, supervisor, receiver, mDNS advertisement, network
+listener, or PipeWire bridge exists yet. The configured interface is not a
+listener or firewall boundary: Shairport Sync 4.3.7 binds wildcard sockets and
+uses `general.interface` only to limit mDNS advertisement. Containment must be
+verified before LAN advertisement.
+
+The inspected PulseAudio backend accepts `pa.sink` but does not establish a
+no-fallback guarantee. F03-003 must therefore test a controlled stdout PCM
+bridge to an owned target, target loss, buffering, cleanup, and no fallback in
+isolated virtual audio before any trusted-LAN/iPhone validation.
 
 ## Verified repository state
 

@@ -213,6 +213,17 @@ open for later validation.
 F03 requires separate authorization. F02 physical acceptance remains open and
 must not be inferred from software or virtual tests.
 
+## F03 AirPlay sequence
+
+F03-001 is integrated as a read-only capability probe. F03-002 now defines a
+pure receiver plan: private config, explicit interface, bounded non-privileged
+ports, mandatory password, Avahi discovery, and stdout audio output. It does
+not install or start Shairport Sync. F03-003 must implement and validate an
+owned PCM bridge with fail-closed target loss handling before any trusted-LAN
+iPhone test. The configured interface must not be treated as listener or
+firewall containment; verify the actual network boundary first. AirPlay generation, audibility, and synchronization remain
+unproven.
+
 ## DJ-F02-001 route volume scope
 
 F02-001 is the first authorized F02 work unit. It adds only typed application

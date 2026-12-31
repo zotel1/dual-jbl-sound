@@ -180,9 +180,10 @@ health checks. No samples, endpoint identities, stderr, or per-block logs are
 retained. These aggregates locate where waiting occurred, but cannot tell
 intentional receiver idle from packet loss or prove acoustic gaps. Dot completed
 the isolated comparison in a private PipeWire/WirePlumber session with two null
-sinks and synthetic 44.1 kHz S16LE stereo PCM. The continuous 300 ms run lasted
-60.024 s and transferred exactly 10,588,160 bytes through the pipeline and
-monitors; post-start queue waits and empty events were zero. Maximum producer
+sinks and synthetic 44.1 kHz S16LE stereo PCM. The continuous 300 ms run had
+60.024 s of nominal PCM duration and transferred exactly 10,588,160 bytes
+through the PCM input and bridge output; digital monitors measured gaps
+separately. Post-start queue waits and empty events were zero. Maximum producer
 read was 55 ms, write-capacity wait 58 ms, and only an initial estimated 100 ms
 digital-monitor gap appeared. With controlled 150 ms and 800 ms pauses (0.950 s
 total), 300 ms produced 782 ms maximum producer read, 194 ms post-start queue

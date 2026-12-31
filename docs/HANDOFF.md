@@ -338,10 +338,11 @@ underrun. The diagnostics clock is injected only for measurement; real
 monotonic time remains in prefill deadlines and health checks. Dot completed
 the 60-second synthetic protocol in a private PipeWire/WirePlumber virtual
 session with two null sinks, no network, receiver, microphone, or hardware.
-The continuous 300 ms run lasted 60.024 s and transferred exactly 10,588,160
-bytes through input, output, and both monitors; post-start queue waits and
-empty events were zero. Queue high-water was 65,536 bytes, maximum producer
-read 55 ms, and observed write-capacity wait 58 ms. Only the initial 0.42 s
+The continuous 300 ms run had 60.024 s of nominal PCM duration and transferred
+exactly 10,588,160 bytes through the PCM input and bridge output; digital
+monitors measured gaps separately. Post-start queue waits and empty events were
+zero. Queue high-water was 65,536 bytes, maximum producer read 55 ms, and
+observed write-capacity wait 58 ms. Only the initial 0.42 s
 contained an estimated 100 ms digital-monitor gap; no later gap was observed.
 
 Controlled 150 ms and 800 ms pauses around seconds 20 and 40 (0.950 s total,

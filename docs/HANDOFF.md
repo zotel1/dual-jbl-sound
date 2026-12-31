@@ -296,6 +296,12 @@ virtual measurements, not zero-cut or physical-audibility proof. Removing the
 virtual route during streaming failed closed, removed the stream without an
 observed fallback, and preserved STOPPED/default state.
 
+As a control, a separate authorized 15-second synthetic tone sent directly to
+the native owned local route remained continuous and audible on both substitute
+A2DP outputs, with clean STOPPED/default preservation. It bypassed AirPlay and
+the supervisor, so it is not an AirPlay acceptance result; it narrows the
+current focus to receiver/feeder/supervisor cost or wireless input.
+
 ## DJ-F02-001 route volume scope
 
 F02-001 is the first authorized F02 work unit. It adds only typed application

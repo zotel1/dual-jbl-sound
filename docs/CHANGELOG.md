@@ -122,6 +122,10 @@
   virtual comparison improved throughput and reduced, but did not eliminate,
   digital gaps. No root cause is claimed and no physical smoothness is proven.
 
+- A separate direct local-route control remained continuous for 15 seconds on
+  both substitute A2DP outputs; it bypassed AirPlay and the supervisor and is
+  therefore only a control, not an AirPlay acceptance result.
+
 ## Unreleased — DJ-F02-003
 
 ### Added

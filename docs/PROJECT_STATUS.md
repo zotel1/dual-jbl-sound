@@ -140,6 +140,13 @@ evidence, not proof of zero cuts or physical smoothness. Route-loss testing
 still failed closed, removed the stream, observed no fallback link, and left
 the route STOPPED/default unchanged.
 
+An additional authorized control test sent a 15-second synthetic tone directly
+through the native owned local route, without AirPlay or the supervisor; both
+A2DP outputs remained audible and continuous, then cleanup preserved STOPPED
+and the default output. This isolates the current AirPlay feeder/receiver path
+as the remaining performance focus, without proving synchronization or a
+single root cause.
+
 ## Verified repository state
 
 - F01-005 is integrated in `dev` at `1dfa3a45105f4f79dfa7f6cd06d37117b0893605`

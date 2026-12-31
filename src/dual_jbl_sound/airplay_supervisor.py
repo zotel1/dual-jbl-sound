@@ -6,6 +6,7 @@ import os
 import secrets
 import select
 import subprocess
+import threading
 import time
 from collections.abc import Callable
 from typing import BinaryIO, Protocol
@@ -15,6 +16,7 @@ from dual_jbl_sound.airplay_config import (
     build_shairport_argv,
 )
 from dual_jbl_sound.airplay_config_store import PrivateReceiverConfig
+from dual_jbl_sound.airplay_pcm_prefetch import PcmPrefetchError, PcmPrefetchSource
 from dual_jbl_sound.airplay_supervisor_types import AirPlaySupervisorError
 from dual_jbl_sound.pcm_bridge import BridgeTarget, OwnedPcmBridge, PcmBridgeError
 
@@ -213,6 +215,8 @@ class AirPlayReceiverSupervisor:
         self._check_health(target, None)
         process: ReceiverProcess | None = None
         bridge: OwnedPcmBridge | None = None
+        prefetch: PcmPrefetchSource | None = None
+        prefetch_stop = threading.Event()
         with self._config_store.materialize(self._config) as config_path:
             try:
                 process = self._receiver_factory(build_shairport_argv(str(config_path)))
@@ -222,21 +226,28 @@ class AirPlayReceiverSupervisor:
                 source = _ReceiverPcmSource(
                     process,
                     prefix,
-                    cancelled,
+                    lambda: cancelled() or prefetch_stop.is_set(),
                     lambda: self._check_health(target, bridge),
                     lambda: self._drain_stderr(process),
                     self._poll_interval,
                     self._health_interval,
                 )
-                bridge.write_from(source)
+                prefetch = PcmPrefetchSource(source, join_timeout=self._stop_timeout)
+                prefetch.start()
+                bridge.write_from(prefetch)
                 self._drain_stderr(process)
                 exit_code = self._wait_for_receiver_exit(process, cancelled, target)
                 if exit_code != 0:
                     raise AirPlaySupervisorError("AirPlay receiver exited unsuccessfully.")
+            except PcmPrefetchError as error:
+                if isinstance(error.__cause__, AirPlaySupervisorError):
+                    raise error.__cause__ from None
+                raise AirPlaySupervisorError("AirPlay receiver stopped safely.") from error
             except (OSError, PcmBridgeError) as error:
                 raise AirPlaySupervisorError("AirPlay receiver stopped safely.") from error
             finally:
-                self._cleanup(bridge, process)
+                prefetch_stop.set()
+                self._cleanup(bridge, process, prefetch)
 
     def _wait_for_pcm(
         self,
@@ -296,17 +307,29 @@ class AirPlayReceiverSupervisor:
 
     def _check_health(self, target: BridgeTarget, bridge: OwnedPcmBridge | None) -> None:
         """Recheck gate, route identity, and bridge graph during receiver pauses."""
-        if not self._containment.verified() or not self._route_validator(target):
+        if not self._containment.verified():
             raise AirPlaySupervisorError("AirPlay containment or route ownership changed.")
         if bridge is not None:
             try:
                 bridge.check_health()
             except PcmBridgeError as error:
                 raise AirPlaySupervisorError("Owned PCM route is no longer healthy.") from error
+        elif not self._route_validator(target):
+            raise AirPlaySupervisorError("AirPlay containment or route ownership changed.")
 
-    def _cleanup(self, bridge: OwnedPcmBridge | None, process: ReceiverProcess | None) -> None:
+    def _cleanup(
+        self,
+        bridge: OwnedPcmBridge | None,
+        process: ReceiverProcess | None,
+        prefetch: PcmPrefetchSource | None,
+    ) -> None:
         """Stop bridge then receiver, close pipes, and propagate cleanup failure."""
         failure: Exception | None = None
+        if prefetch is not None:
+            try:
+                prefetch.stop()
+            except Exception as error:
+                failure = error
         if bridge is not None:
             try:
                 bridge.stop()

@@ -23,11 +23,13 @@ stdout, pipe, dummy, and Avahi backends. This remains classic AirPlay 1
 candidate evidence, not an AirPlay 2 claim.
 
 The pure plan model validates a safe ASCII announcement name and interface,
-mandatory strong password, RTSP port 1024–65535, and bounded UDP base/range
-without overflow. Its allowlist renders stereo `stdout` output with Avahi and
+mandatory strong password, RTSP port 1024–65535, and bounded UDP base/range of 10–32 without overflow. Its allowlist renders stereo `stdout` output with Avahi and
 builds only `shairport-sync -c <private-config> -o stdout`; secrets never enter
 argv. No filesystem writer, supervisor, receiver, mDNS advertisement, network
-listener, or PipeWire bridge exists yet.
+listener, or PipeWire bridge exists yet. The configured interface is not a
+listener or firewall boundary: Shairport Sync 4.3.7 binds wildcard sockets and
+uses `general.interface` only to limit mDNS advertisement. Containment must be
+verified before LAN advertisement.
 
 The inspected PulseAudio backend accepts `pa.sink` but does not establish a
 no-fallback guarantee. F03-003 must therefore test a controlled stdout PCM

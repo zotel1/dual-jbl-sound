@@ -158,10 +158,21 @@ an explicit interface, non-privileged RTSP/UDP ports, mandatory private
 password, Avahi discovery, stereo playback, and the `stdout` audio backend.
 The future supervisor will pass only `-c <private-config> -o stdout`; secrets
 are never placed in argv or logs. This is a plan/serializer, not a receiver
-runtime or filesystem writer.
+runtime or filesystem writer. The configured interface is not a socket or
+firewall boundary: Shairport Sync 4.3.7 binds a wildcard listener, while
+`general.interface` limits mDNS advertisement only. Containment must be
+verified and agreed before any LAN receiver starts.
 
 The stdout stream will later require a controlled PCM bridge to an explicitly
 owned PipeWire target. Direct `pa.sink` is not accepted as fail-closed proof:
 the inspected backend does not set a no-move flag. F03-003 must test bridge
 format, buffering, target loss, and cleanup in isolated virtual audio before
 any LAN advertisement or iPhone test.
+
+## D-021 — Treat Shairport interface configuration as advertisement-only until verified
+
+Shairport Sync 4.3.7 obtains a passive wildcard listener address and binds it;
+its `general.interface` setting limits the Avahi advertisement path, not the
+socket or firewall. A future supervisor must therefore verify containment and
+trusted-LAN policy separately. It must not auto-configure firewall rules or
+launch a LAN receiver based on the interface field alone.

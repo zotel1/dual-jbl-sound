@@ -24,11 +24,17 @@ class AirPlayReceiverConfig:
 
     def __post_init__(self) -> None:
         """Validate values before they can enter a rendered configuration."""
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _.:-]{0,49}", self.name):
+        if not isinstance(self.name, str) or not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9 _.:-]{0,49}", self.name
+        ):
             raise AirPlayConfigError("AirPlay name must be 1-50 safe ASCII characters.")
-        if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", self.interface):
-            raise AirPlayConfigError("AirPlay interface must be a safe ASCII interface name.")
+        if not isinstance(self.interface, str) or not re.fullmatch(
+            r"[A-Za-z0-9_.:-]{1,15}", self.interface
+        ):
+            raise AirPlayConfigError("AirPlay interface must be a safe Linux interface name.")
         if (
+            not isinstance(self.password, str)
+            or
             len(self.password) < 12
             or len(self.password) > 128
             or not re.fullmatch(r"[A-Za-z0-9!#$%&'*+,./:;<=>?@\[\]^_`{|}~-]+", self.password)
@@ -44,8 +50,8 @@ class AirPlayReceiverConfig:
             raise AirPlayConfigError("AirPlay port must be an integer from 1024 to 65535.")
         if type(self.udp_port_base) is not int or not 1024 <= self.udp_port_base <= 65535:
             raise AirPlayConfigError("UDP base port must be an integer from 1024 to 65535.")
-        if type(self.udp_port_range) is not int or not 10 <= self.udp_port_range <= 65535:
-            raise AirPlayConfigError("UDP port range must be an integer of at least 10.")
+        if type(self.udp_port_range) is not int or not 10 <= self.udp_port_range <= 32:
+            raise AirPlayConfigError("UDP port range must be an integer from 10 to 32.")
         if self.udp_port_base + self.udp_port_range - 1 > 65535:
             raise AirPlayConfigError("UDP port range exceeds the valid port space.")
 
@@ -68,6 +74,8 @@ def render_shairport_config(config: AirPlayReceiverConfig) -> str:
 
 def build_shairport_argv(config_path: str) -> tuple[str, ...]:
     """Build the fixed receiver argv without shell parsing or secret arguments."""
+    if not isinstance(config_path, str):
+        raise AirPlayConfigError("AirPlay config path must be an absolute safe path.")
     path = PurePath(config_path)
     if not config_path or not path.is_absolute() or any(char in config_path for char in "\r\n\x00"):
         raise AirPlayConfigError("AirPlay config path must be an absolute safe path.")

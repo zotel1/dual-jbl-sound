@@ -61,7 +61,9 @@ authorization.
 Sequence: F03-001 read-only capability probe (integrated); F03-002 authorized
 package/runtime plan and safe config serialization; F03-003 owned PCM bridge
 and fallback-safety validation; and
-F03-004 local iPhone/LAN validation and closure. AirPlay 1 is the initial
+F03-004 local iPhone/LAN validation and closure. Before F03-003 can start,
+verify network containment; `general.interface` alone is not a socket/firewall
+boundary. AirPlay 1 is the initial
 candidate because Debian provides a stable package, but the probe does not
 claim AirPlay 1/2 compatibility.
 

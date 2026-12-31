@@ -220,7 +220,8 @@ pure receiver plan: private config, explicit interface, bounded non-privileged
 ports, mandatory password, Avahi discovery, and stdout audio output. It does
 not install or start Shairport Sync. F03-003 must implement and validate an
 owned PCM bridge with fail-closed target loss handling before any trusted-LAN
-iPhone test. AirPlay generation, audibility, and synchronization remain
+iPhone test. The configured interface must not be treated as listener or
+firewall containment; verify the actual network boundary first. AirPlay generation, audibility, and synchronization remain
 unproven.
 
 ## DJ-F02-001 route volume scope

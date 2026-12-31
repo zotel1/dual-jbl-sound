@@ -54,6 +54,9 @@ def test_renderer_contains_only_allowlisted_stdout_plan():
         ("interface", "wlan 0"),
         ("password", "short"),
         ("password", "Unsafe\\Password123!"),
+        ("password", 123456789012),
+        ("name", 123),
+        ("interface", 123),
         ("port", 80),
         ("udp_port_range", 9),
     ],
@@ -70,9 +73,11 @@ def test_config_rejects_udp_overflow_and_bool_ports():
         _config(port=True)
     with pytest.raises(AirPlayConfigError, match="exceeds"):
         _config(udp_port_base=65530, udp_port_range=10)
+    with pytest.raises(AirPlayConfigError, match="10 to 32"):
+        _config(udp_port_range=33)
 
 
-@pytest.mark.parametrize("path", ["relative.conf", "", "/tmp/bad\npath"])
+@pytest.mark.parametrize("path", ["relative.conf", "", "/tmp/bad\npath", 123])
 def test_argv_requires_absolute_safe_config_path(path: str):
     """Keep the future supervisor's config path as one absolute argv element."""
     with pytest.raises(AirPlayConfigError):

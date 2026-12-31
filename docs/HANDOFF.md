@@ -230,6 +230,22 @@ boundary before any LAN advertisement. A supervisor must stop the bridge
 before stopping its route because concurrent inspection can hold the session
 lock.
 
+### DJ-F03-004 receiver supervisor
+
+The foreground supervisor mechanism is implemented behind an explicit
+containment-gate interface. It is not wired to an effective launch command:
+Shairport Sync 4.3.7 binds wildcard sockets, and `general.interface` only
+limits Avahi advertisement. Do not treat a hotspot, private subnet, or
+interface setting as containment, and do not add a CLI flag that bypasses the
+gate.
+
+With a verified gate, the supervisor writes an ephemeral 0700/0600 config,
+keeps the password out of argv/logs, launches the receiver with stdout PCM and
+independent stderr, waits for initial PCM before creating the owned bridge,
+and supervises cancellation, EOF, child failure, route loss, and deterministic
+cleanup. It never stops an existing route. The implementation is covered by
+fake-process and pipe tests only; no receiver or network listener was started.
+
 ## DJ-F02-001 route volume scope
 
 F02-001 is the first authorized F02 work unit. It adds only typed application

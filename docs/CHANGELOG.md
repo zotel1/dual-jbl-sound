@@ -71,6 +71,21 @@
   first to avoid the session lock being occupied. No external-change
   atomicity is claimed.
 
+## Unreleased — DJ-F03-004
+
+### Added
+
+- Gated foreground Shairport Sync supervisor mechanism with private ephemeral
+  configuration, secret-free argv/diagnostics, separate stdout PCM and stderr,
+  initial-PCM startup ordering, cancellation, child supervision, and owned
+  bridge cleanup.
+
+### Limits
+
+- No effective launch gate is available until wildcard listener containment is
+  independently verified. No receiver, mDNS, LAN, hardware, or service was
+  started; iPhone/AirPlay validation remains pending.
+
 ## Unreleased — DJ-F02-003
 
 ### Added

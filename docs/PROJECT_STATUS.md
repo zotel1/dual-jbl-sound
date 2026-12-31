@@ -64,6 +64,27 @@ concurrent route stop can encounter the bridge's inspection lock; supervisors
 must stop the bridge before stopping its route. Atomicity against external
 changes is not claimed.
 
+## DJ-F03-004 receiver supervisor
+
+The supervisor mechanism is implemented behind an explicit containment gate,
+but no effective launch gate is currently provided because Shairport Sync
+4.3.7 listens on wildcard TCP sockets; `general.interface` limits Avahi
+announcement only. The supervisor therefore cannot be launched from the CLI
+or bypassed by a user-supplied flag until the actual network boundary is
+verified.
+
+When injected with a verified gate, it materializes the allowlisted receiver
+configuration under a private runtime directory (0700/0600), keeps the
+password out of argv and diagnostics, starts Shairport with stdout PCM and
+separate bounded stderr, waits for initial PCM before starting the owned
+PipeWire bridge, and handles cancellation, EOF, child failure, route loss, and
+cleanup of only its own children. It does not stop an existing route.
+
+Tests use fake processes, pipes, config directories, and bridges only. No
+receiver, mDNS advertisement, listener, LAN traffic, hardware, or service was
+started. A future validation must establish containment independently, then
+test on the trusted hotspot before any iPhone or AirPlay acceptance claim.
+
 ## Verified repository state
 
 - F01-005 is integrated in `dev` at `1dfa3a45105f4f79dfa7f6cd06d37117b0893605`

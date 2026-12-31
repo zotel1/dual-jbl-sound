@@ -159,6 +159,22 @@
 - All isolated runs cleaned up their resources and preserved STOPPED/default
   state. Real AirPlay and physical validation remain separate work.
 
+## Unreleased — DJ-F03-010
+
+### Added
+
+- Documented the unchanged-production comparison between the current
+  `module-combine-sink` mono route and an experimental stereo null-sink plus two
+  stereo-loopback route. A private 10-second smoke run materialized both
+  variants and observed zero estimated 100 ms gap bins in active monitor
+  windows.
+
+### Limits
+
+- The smoke run was shorter than the requested 60-second protocol and is not
+  sufficient to select a winner. The comparison remains virtual evidence only;
+  it does not establish Bluetooth, acoustic, radio, or synchronization behavior.
+
 ## Unreleased — DJ-F03-009
 
 ### Added

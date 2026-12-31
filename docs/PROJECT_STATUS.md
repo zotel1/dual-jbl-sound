@@ -278,6 +278,25 @@ gain or global setting was changed. The next step is a virtual combine-versus-
 two-loopback comparison with matched RMS/gap/latency controls before another
 dual-device trial.
 
+## DJ-F03-010 mono architecture comparison
+
+Production remains unchanged. The planned virtual comparison uses two private
+48 kHz null sinks and the same synthetic 44.1 kHz stereo source (440 Hz L,
+880 Hz R) at 300 ms: the current `module-combine-sink` route versus one stereo
+null sink feeding two stereo loopbacks with both endpoints fixed, `remix=no`,
+explicit FL/FR properties, and no fallback. The two-loopback path is
+experimental and does not replace the product route.
+
+A private PipeWire 1.4.2/WirePlumber 0.5.8/PipeWire-Pulse smoke run materialized
+both variants, captured both null-sink monitors, and observed successful
+playback with zero estimated 100 ms gap bins in the active capture windows.
+The run lasted 10 seconds rather than the requested 60 seconds, so startup and
+drain timing make its RMS values non-comparable and no architecture winner is
+claimed. The full protocol remains to be implemented as a reproducible
+temporary tool if authorized: bytes, RMS, 10 ms digital gaps, queue metrics,
+startup/steady windows, and cleanup/default preservation only. This virtual
+test cannot establish Bluetooth, acoustic latency, radio behavior, or sync.
+
 ## Verified repository state
 
 - F01-005 is integrated in `dev` at `1dfa3a45105f4f79dfa7f6cd06d37117b0893605`

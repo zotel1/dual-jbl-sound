@@ -476,6 +476,28 @@ applied. The next diagnostic is a virtual comparison of the existing combine
 route against the two-loopback L/R architecture, with equal source, latency,
 RMS, and gap measurements, before any second-device retest.
 
+### DJ-F03-010 mono architecture comparison
+
+The comparison design keeps production unchanged and uses two private null
+sinks at 48 kHz. Architecture A is the existing `module-combine-sink` route.
+Architecture B is experimental: one private stereo `module-null-sink` feeds
+two stereo `module-loopback` modules with `source_dont_move=true`,
+`sink_dont_move=true`, `remix=no`, explicit FL/FR properties, and no-fallback
+properties. Both routes receive the same synthetic 44.1 kHz S16LE stereo source
+(440 Hz on L and 880 Hz on R) through stream-local 300 ms `pw-play`. No
+production route or default sink is changed.
+
+An isolated private smoke run with PipeWire 1.4.2, WirePlumber 0.5.8, and
+PipeWire-Pulse created both route variants, captured both null-sink monitors,
+and observed successful `pw-play` exit with zero estimated 100 ms gap bins in
+the captured active windows. It was a 10-second exploratory run rather than
+the requested 60-second protocol; startup/drain timing makes its RMS values
+unsuitable for selecting a winner. No robust winner is claimed. A reproducible
+60-second tool should report input/output bytes, startup and steady windows,
+RMS per destination, 10 ms gap bins, queue metrics, and cleanup/default state,
+without retaining PCM or raw logs. Virtual sinks share a clock and cannot
+establish Bluetooth, radio, acoustic latency, or synchronization behavior.
+
 ## DJ-F02-001 route volume scope
 
 F02-001 is the first authorized F02 work unit. It adds only typed application

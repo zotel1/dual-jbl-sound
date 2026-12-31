@@ -2,24 +2,27 @@
 
 ## Current phase
 
-**F01-005 — L/R split route: pending review.** F00-001 through F00-004 and
-F01-001 through F01-004 are integrated in `dev`. This task adds a fake-verifiable
-L/R module graph; it does not add physical isolation proof, volume, latency,
-persistence across reboot, audibility, or synchronization claims.
+**F01 — dual audio engine: closure pending owner approval.** F00-001 through
+F00-004 and F01-001 through F01-005 are integrated in `dev`. The local CLI now
+supports discovery, mono duplication, L/R channel routing, status, stop, and
+private cross-process recovery. Volume, latency, physical audibility,
+synchronization, and JBL compatibility remain open.
 
 ## Verified repository state
 
-- F01-003 is integrated in `dev` at `5fbc5bd` and in `main` at `aa8bf0f`.
-- The MVP lists sinks through the discovery adapter, validates target
-  selection, and manages one verified mono route per user session.
+- F01-005 is integrated in `dev` at `1dfa3a45105f4f79dfa7f6cd06d37117b0893605`
+  and in `main` at `bbf58d4bbdfb836232375140ae0c1288c59665e5`.
+- The MVP lists sinks, validates target selection, and manages one verified mono
+  or L/R route per user session through the CLI.
 - The application now contains pure domain/application contracts, a read-only
-  PipeWire/PulseAudio discovery adapter, and a fake-verifiable temporary mono
-  route lifecycle; it has no physical routing proof.
-- It still does not implement production routing, volume or latency control,
-  AirPlay, a REST/WebSocket API, or a web/PWA interface.
+  PipeWire/PulseAudio discovery adapter, and fake-verifiable temporary mono/LR
+  route lifecycles; it has no physical audibility or synchronization proof.
+- It does not implement volume or latency control, AirPlay, a REST/WebSocket
+  API, or a web/PWA interface.
 - CI runs Ruff and pytest on Python 3.11. Its development tools are installed
-  from the pinned `requirements-dev.txt` file; the latest known F00-002 CI was
-  green.
+  from the pinned `requirements-dev.txt` file. PR #16 (feature→dev) and PR #17
+  (dev→main) were verified with green push CI on the integrated trees at
+  `1dfa3a4` and `bbf58d4`.
 
 ## DJ-F00-003 evidence
 
@@ -125,9 +128,9 @@ This evidence covers discovery only. No routing, playback, hardware activation,
 or system configuration change occurred, and it does not establish dual-output
 compatibility or synchronization.
 
-## DJ-F01-003 scope
+## DJ-F01-003 scope (historical baseline)
 
-`PipeWireAudioAdapter.start_route` currently supports `mono` only: it creates a
+At F01-003, `PipeWireAudioAdapter.start_route` supported `mono` only: it creates a
 temporary `module-combine-sink` with the same stereo channel map on exactly two
 validated runtime identities. It revalidates destinations, rejects unsafe or
 non-A2DP Bluetooth identities, protects the user's default sink, verifies the
@@ -214,6 +217,8 @@ missing module and virtual sink are observed as STOPPED; ambiguous or foreign
 ownership remains FAILED and is not unloaded. Pending intent is cleared only
 after an unequivocal STOPPED observation. The same-UID process boundary is
 not a security boundary beyond filesystem ownership and locking.
+
+F01-004 is integrated. Its mono CLI lifecycle is part of the current MVP.
 
 ### Authorized live CLI validation
 

@@ -17,8 +17,9 @@ hacia dos salidas mediante el CLI. El estado activo se guarda únicamente en
 Todavía no implementa control de volumen o latencia, receptor AirPlay ni
 interfaz web.
 
-La compatibilidad Bluetooth, AirPlay y la sincronización física están pendientes
-de validación con dispositivos reales.
+La ruta dual fue validada por software con dos sustitutos A2DP autorizados;
+audibilidad física, sincronización, JBL reales, AirPlay y latencia siguen
+pendientes.
 
 ## Requisitos de desarrollo
 
@@ -52,8 +53,8 @@ python -m dual_jbl_sound stop
 ```
 
 La ruta temporal no persiste después de reiniciar y su estado no se guarda en
-HOME ni en el repositorio. L/R aún requiere validación física/virtual de
-aislamiento de canales; no implica sincronización ni audibilidad.
+HOME ni en el repositorio. L/R tiene validación virtual y de transporte, pero no
+implica sincronización ni audibilidad física.
 
 La arquitectura, los requisitos, la estrategia de pruebas y el flujo de Git
 están documentados en `docs/`.

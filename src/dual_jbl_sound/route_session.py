@@ -8,6 +8,7 @@ from enum import StrEnum
 from typing import Protocol
 
 from dual_jbl_sound.application import AudioEngineService, RouteLifecycleError
+from dual_jbl_sound.bridge_session import BridgeSessionMixin
 from dual_jbl_sound.domain import (
     DelayMilliseconds,
     RouteHandle,
@@ -71,7 +72,7 @@ class StartedRoute:
     sink_name: str
 
 
-class RouteSessionManager:
+class RouteSessionManager(BridgeSessionMixin):
     """Coordinate one route, its private record, and adapter ownership."""
 
     def __init__(self, adapter: SessionRouteAdapter, store: SessionStore) -> None:

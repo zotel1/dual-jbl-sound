@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import secrets
 import sys
 
 from dual_jbl_sound.application import AudioEngineService, RouteLifecycleError
+from dual_jbl_sound.bridge_session import BridgeSessionError
 from dual_jbl_sound.domain import DelayMilliseconds, RouteMode, RouteOutputRole, VolumePercent
+from dual_jbl_sound.pcm_bridge import OwnedPcmBridge, PcmBridgeError
 from dual_jbl_sound.pipewire_adapter import PipeWireAudioAdapter
+from dual_jbl_sound.pipewire_bridge import PipeWireBridgeGraph, PopenBridgeProcessFactory
 from dual_jbl_sound.route_session import RouteSessionError, RouteSessionManager
 from dual_jbl_sound.session_store import SessionStore, SessionStoreError
 from dual_jbl_sound.volume_profiles import (
@@ -57,6 +61,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("status")
     sub.add_parser("stop")
+
+    airplay = sub.add_parser("airplay")
+    airplay_sub = airplay.add_subparsers(dest="airplay_command", required=True)
+    airplay_sub.add_parser("bridge")
 
     delay = sub.add_parser("delay")
     delay_sub = delay.add_subparsers(dest="delay_command", required=True)
@@ -127,6 +135,22 @@ def _cmd_stop() -> None:
     """Stop the owned route or report an idempotent no-route result."""
     status = _manager().stop()
     print("Route stopped" if status.value == "stopped" else status.value.upper())
+
+
+def _cmd_airplay_bridge() -> None:
+    """Stream stdin through one owned active route without starting AirPlay."""
+    manager = _manager()
+    target = manager.bridge_target()
+    stream_name = f"dual_jbl_sound_airplay_{secrets.token_hex(8)}"
+    bridge = OwnedPcmBridge(
+        PipeWireBridgeGraph(manager.validate_bridge_target),
+        PopenBridgeProcessFactory(),
+    )
+    try:
+        bridge.start(target, stream_name)
+        bridge.write_from(sys.stdin.buffer)
+    finally:
+        bridge.stop()
 
 
 def _cmd_delay_get() -> None:
@@ -204,6 +228,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "stop":
             _cmd_stop()
             return 0
+        if args.command == "airplay" and args.airplay_command == "bridge":
+            _cmd_airplay_bridge()
+            return 0
         if args.command == "delay":
             _cmd_delay_get()
             return 0
@@ -215,6 +242,8 @@ def main(argv: list[str] | None = None) -> int:
         RouteSessionError,
         SessionStoreError,
         VolumeProfileError,
+        PcmBridgeError,
+        BridgeSessionError,
         ValueError,
     ) as error:
         print(f"Error: {error}", file=sys.stderr)

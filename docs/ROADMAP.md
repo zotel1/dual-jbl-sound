@@ -51,16 +51,15 @@ evidence.
 
 ## F03 — AirPlay
 
-**Status:** F03-001 integrated; F03-002 receiver plan implemented locally. No
-receiver is installed, started, or advertised. F03-003 requires separate
-authorization.
+**Status:** F03-001 integrated; F03-002 plan integrated; F03-003 owned PCM
+bridge contract implemented locally. No receiver or system bridge is started.
+F03-004 requires separate authorization.
 
 - Integrate Shairport Sync or an equivalent receiver behind an adapter.
 - Run it as a user-session service and feed its stream to the routing engine.
 
 Sequence: F03-001 read-only capability probe (integrated); F03-002 authorized
-package/runtime plan and safe config serialization; F03-003 owned PCM bridge
-and fallback-safety validation; and
+package/runtime plan and safe config serialization; F03-003 owned PCM bridge contract and fallback-safety validation; and
 F03-004 local iPhone/LAN validation and closure. Before F03-003 can start,
 verify network containment; `general.interface` alone is not a socket/firewall
 boundary. AirPlay 1 is the initial

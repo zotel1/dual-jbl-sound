@@ -1,0 +1,234 @@
+"""Hermetic tests for the owned PCM bridge orchestration."""
+
+from __future__ import annotations
+
+import io
+from dataclasses import dataclass, field
+
+import pytest
+
+from dual_jbl_sound.pcm_bridge import (
+    BridgeGraphSnapshot,
+    BridgeTarget,
+    OwnedPcmBridge,
+    PcmBridgeError,
+    build_pw_play_argv,
+)
+
+
+class NonClosingBytesIO(io.BytesIO):
+    """Keep fake stdin readable after the bridge closes its write side."""
+
+    def close(self) -> None:
+        """Mark the stream logically closed without discarding test bytes."""
+        self.flush()
+
+
+@dataclass
+class FakeGraph:
+    """Simulate one exact target and two owned graph links."""
+
+    active: bool = True
+    sink_name: str = "dual_sink"
+    stream_ports: tuple[int, int] = (11, 12)
+    sink_ports: tuple[int, int] = (21, 22)
+    links: list[tuple[int, int]] = field(default_factory=list)
+    process_pid: int | None = None
+    stream_serial: int = 9001
+    linked: bool = False
+    link_visibility_delay: int = 0
+    link_visibility_remaining: int = 0
+
+    def set_process_pid(self, pid: int) -> None:
+        """Record the owned fake process identity."""
+        self.process_pid = pid
+        if not self.links and not self.linked:
+            self.links = list(zip(self.stream_ports, self.sink_ports, strict=True))
+            self.linked = True
+            self.link_visibility_remaining = self.link_visibility_delay
+
+    def inspect(self, target: BridgeTarget, stream_name: str) -> BridgeGraphSnapshot:
+        """Return the current deterministic graph snapshot."""
+        del target
+        if not self.active:
+            self.links.clear()
+            self.linked = False
+            return BridgeGraphSnapshot(False, self.sink_name)
+        visible_links = tuple(self.links)
+        if self.link_visibility_remaining:
+            visible_links = tuple(self.links[:-1])
+            self.link_visibility_remaining -= 1
+        return BridgeGraphSnapshot(
+            self.active,
+            self.sink_name,
+            stream_name,
+            self.stream_ports,
+            self.sink_ports,
+            visible_links if self.linked else (),
+            self.stream_serial,
+        )
+
+
+@dataclass
+class FakeProcess:
+    """Collect PCM writes and emulate a successful consumer."""
+
+    stdin: io.BytesIO = field(default_factory=NonClosingBytesIO)
+    returncode: int | None = None
+    pid: int = 4242
+    graph: FakeGraph | None = None
+
+    def poll(self) -> int | None:
+        """Return the emulated process state."""
+        return self.returncode
+
+    def wait(self, timeout: float | None = None) -> int:
+        """Return the configured process exit code."""
+        del timeout
+        self.returncode = 0 if self.returncode is None else self.returncode
+        if self.graph is not None:
+            self.graph.active = False
+        return self.returncode
+
+    def terminate(self) -> None:
+        """Terminate the emulated consumer."""
+        self.returncode = 0
+        if self.graph is not None:
+            self.graph.active = False
+
+    def kill(self) -> None:
+        """Force-stop the emulated consumer."""
+        self.returncode = -9
+
+
+@dataclass
+class FakeFactory:
+    """Record fixed argv and return one fake process."""
+
+    process: FakeProcess = field(default_factory=FakeProcess)
+    graph: FakeGraph | None = None
+    calls: list[tuple[str, ...]] = field(default_factory=list)
+
+    def __call__(self, args: tuple[str, ...]) -> FakeProcess:
+        """Record process argv without spawning anything."""
+        self.calls.append(args)
+        self.process.graph = self.graph
+        return self.process
+
+
+def _target() -> BridgeTarget:
+    """Build one deterministic owned route target."""
+    return BridgeTarget("route-handle", "dual_sink", "lr")
+
+
+def test_pw_play_argv_targets_exact_sink_without_fallback():
+    """Build raw S16LE stereo argv targeting one exact sink."""
+    assert build_pw_play_argv("dual_sink", "airplay_bridge_1") == (
+        "pw-play",
+        "--raw",
+        "--target=dual_sink",
+        "--rate=44100",
+        "--channels=2",
+        "--channel-map=FL,FR",
+        "--format=s16",
+        "-P",
+        "node.name=airplay_bridge_1 node.dont-reconnect=true "
+        "node.dont-fallback=true",
+        "-",
+    )
+
+
+def test_bridge_starts_links_streams_and_writes_complete_frames():
+    """Validate target, link exactly two ports, stream PCM, and clean links."""
+    graph = FakeGraph()
+    factory = FakeFactory(graph=graph)
+    bridge = OwnedPcmBridge(graph, factory, sleeper=lambda _: None)
+
+    bridge.start(_target(), "airplay_bridge_1")
+    bridge.write_from(io.BytesIO(b"\x00\x01\x02\x03" * 3))
+
+    assert graph.links == []
+    assert factory.calls[0][2] == "--target=dual_sink"
+    assert factory.process.stdin.getvalue() == b"\x00\x01\x02\x03" * 3
+
+
+def test_bridge_polls_until_each_link_is_observed():
+    """Allow graph link negotiation to settle before declaring startup complete."""
+    graph = FakeGraph(link_visibility_delay=1)
+    factory = FakeFactory(graph=graph)
+    bridge = OwnedPcmBridge(graph, factory, sleeper=lambda _: None, poll_attempts=2)
+
+    bridge.start(_target(), "airplay_bridge_1")
+
+    assert graph.links == [(11, 21), (12, 22)]
+
+
+def test_bridge_rejects_inactive_route_before_process_creation():
+    """Refuse a missing route without spawning or linking a consumer."""
+    graph = FakeGraph(active=False)
+    factory = FakeFactory(graph=graph)
+
+    with pytest.raises(PcmBridgeError, match="not active"):
+        OwnedPcmBridge(graph, factory).start(_target(), "airplay_bridge_1")
+
+    assert factory.calls == []
+
+
+def test_bridge_rejects_partial_frame_and_cleans_owned_resources():
+    """Stop safely when stdin contains a truncated stereo frame."""
+    graph = FakeGraph()
+    factory = FakeFactory(graph=graph)
+    bridge = OwnedPcmBridge(graph, factory, sleeper=lambda _: None)
+    bridge.start(_target(), "airplay_bridge_1")
+
+    with pytest.raises(PcmBridgeError, match="incomplete stereo frame"):
+        bridge.write_from(io.BytesIO(b"\x00\x01"))
+
+    assert graph.links == []
+    assert factory.process.returncode == 0
+
+
+def test_bridge_stops_when_target_disappears_without_fallback():
+    """Detect target loss before the next write and remove only owned links."""
+    graph = FakeGraph()
+    factory = FakeFactory(graph=graph)
+    bridge = OwnedPcmBridge(graph, factory, sleeper=lambda _: None)
+    bridge.start(_target(), "airplay_bridge_1")
+    graph.active = False
+
+    with pytest.raises(PcmBridgeError, match="not active"):
+        bridge.write_from(io.BytesIO(b"\x00\x01\x02\x03"))
+
+    assert graph.links == []
+
+
+def test_bridge_rejects_unexpected_graph_links():
+    """Do not report success when the observed graph contains extra links."""
+    graph = FakeGraph(links=[(99, 100)], linked=True)
+    factory = FakeFactory(graph=graph)
+    bridge = OwnedPcmBridge(graph, factory, sleeper=lambda _: None)
+
+    with pytest.raises(PcmBridgeError, match="preexisting links"):
+        bridge.start(_target(), "airplay_bridge_1")
+
+    assert graph.links == [(99, 100)]
+
+
+def test_bridge_maps_process_failure_without_raw_details():
+    """Report a safe process failure and clean links without exposing stderr."""
+    graph = FakeGraph()
+    factory = FakeFactory(process=FakeProcess(returncode=1), graph=graph)
+    bridge = OwnedPcmBridge(graph, factory, sleeper=lambda _: None)
+    bridge.start(_target(), "airplay_bridge_1")
+
+    with pytest.raises(PcmBridgeError, match="unsuccessfully"):
+        bridge.write_from(io.BytesIO())
+
+
+@pytest.mark.parametrize("name", ["", "bad name", "bad;name", "x" * 129])
+def test_pw_play_rejects_unsafe_names(name: str):
+    """Reject sink or stream names that could alter target ownership."""
+    with pytest.raises(PcmBridgeError):
+        build_pw_play_argv(name, "airplay_bridge_1")
+    with pytest.raises(PcmBridgeError):
+        build_pw_play_argv("dual_sink", name)

@@ -209,7 +209,7 @@ generated password only through an injected terminal callback, and calls
 Cancellation, failure, no-audio, and early-EOF outcomes remain distinct; a
 receiver failure does not claim cleanup success. The CLI is
 dry-run only; live dependencies must be injected. No receiver, audio, network,
-firewall, microphone, or hardware test was run.
+firewall, microphone, or hardware test is automated by the repository.
 
 An owner-authorized real hotspot trial was subsequently completed on
 `8d2e78f` with the official Debian Shairport Sync 4.3.7-1 archive extracted
@@ -222,7 +222,15 @@ temporary password was entered. It transferred 10,960,896 input bytes and
 10,895,360 output bytes, with 43 samples and approximately 176,400 B/s steady
 flow. Both outputs were reported audible by the owner, but brief cuts remained.
 This does not establish synchronization, acoustic latency, or a root cause.
-Cleanup preserved STOPPED/default state; no microphone or recording was used.
+Post-start samples showed 65,536 bytes current/high-water, zero queue waits and
+empty polls/episodes, 0.857 ms maximum producer read, 61.586 s of producer
+full-queue waiting across 784 calls, and 7.722 s of output-capacity waiting
+across 374 calls; maximum total write time was 0.152 s. These metrics are
+normal backpressure observations, not proof of audible gaps or cause; they rule
+out only observed prefetch starvation in this run. Cleanup preserved
+STOPPED/default state, with no test listener, guard directory, receiver, mic,
+or recording remaining. A 60-second local mono synthetic control awaits owner
+authorization.
 
 ## Verified repository state
 

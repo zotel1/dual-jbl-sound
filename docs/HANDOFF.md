@@ -408,6 +408,15 @@ state were cleaned and preserved. The owner heard both outputs with less
 invasive but still present brief cuts; this is not synchronization, acoustic
 latency, or root-cause proof. No microphone or recording was used, and no
 private addresses, credentials, raw logs, or identities are recorded here.
+Post-start samples consistently showed 65,536 bytes current/high-water, zero
+queue waits, and zero empty polls or episodes. Producer reads reached 0.857 ms
+maximum; full-queue backpressure was 61.586 s over 784 waits. Output-capacity
+waiting totaled 7.722 s over 374 waits, with 0.152 s maximum total write time.
+These are normal observable backpressure metrics, not proof of audible gaps or
+cause; the source may already contain gaps or silence. They rule out observed
+prefetch starvation in this run only. No test listener, guard directory, or
+receiver process remained after stop. A 60-second local mono synthetic control
+is still pending explicit owner authorization.
 
 ## DJ-F02-001 route volume scope
 

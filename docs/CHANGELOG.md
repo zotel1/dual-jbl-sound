@@ -179,7 +179,11 @@
   mono at 300 ms; the successful 60-second attempt transferred 10,960,896 input
   bytes and 10,895,360 output bytes at approximately 176,400 B/s. Both outputs
   were reported audible, but brief cuts remained. Cleanup preserved
-  STOPPED/default state.
+  STOPPED/default state. Post-start samples had 65,536-byte current/high-water,
+  zero queue waits/empty episodes, 61.586 s producer full-queue waiting over
+  784 calls, 7.722 s output-capacity waiting over 374 calls, and 0.152 s maximum
+  total write time. These observations rule out only observed prefetch
+  starvation in that run, not an audible-gap cause.
 
 ### Limits
 

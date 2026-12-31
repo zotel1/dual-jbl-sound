@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased — DJ-F02-001
+
+### Added
+
+- Typed 0–100 route-volume operations for owned active L/R playback streams,
+  with fresh ownership checks and readback.
+- Recorded Dot's isolated virtual-only validation: independent A/B stream
+  volume changes, unchanged master/mute/default state, and clean teardown.
+
+### Limits
+
+- CLI, persistent profiles, mono volume, physical volume, and latency remain
+  outside this work unit.
+- The validation did not establish physical audibility, hardware compatibility,
+  latency, or synchronization.
+
 ## Unreleased — DJ-F01-006
 
 ### Changed

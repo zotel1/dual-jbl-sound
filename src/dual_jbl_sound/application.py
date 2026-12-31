@@ -6,8 +6,10 @@ from dual_jbl_sound.domain import (
     AudioOutput,
     RouteHandle,
     RouteMode,
+    RouteOutputRole,
     RouteRequest,
     RouteStatus,
+    VolumePercent,
 )
 from dual_jbl_sound.ports import AudioAdapter
 from dual_jbl_sound.targets import select_targets
@@ -84,3 +86,21 @@ class AudioEngineService:
         except Exception as error:
             raise RouteLifecycleError(f"Could not stop route: {error}") from error
         return RouteStatus.STOPPED
+
+    def get_route_output_volume(
+        self, handle: RouteHandle, role: RouteOutputRole
+    ) -> VolumePercent:
+        """Read one adapter-owned L/R playback-stream volume."""
+        try:
+            return self._adapter.get_route_output_volume(handle, role)
+        except Exception as error:
+            raise RouteLifecycleError(f"Could not read route volume: {error}") from error
+
+    def set_route_output_volume(
+        self, handle: RouteHandle, role: RouteOutputRole, volume: VolumePercent
+    ) -> VolumePercent:
+        """Set one adapter-owned L/R playback-stream volume and verify it."""
+        try:
+            return self._adapter.set_route_output_volume(handle, role, volume)
+        except Exception as error:
+            raise RouteLifecycleError(f"Could not set route volume: {error}") from error

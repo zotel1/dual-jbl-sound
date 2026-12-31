@@ -8,7 +8,14 @@ from enum import StrEnum
 from typing import Protocol
 
 from dual_jbl_sound.application import AudioEngineService, RouteLifecycleError
-from dual_jbl_sound.domain import RouteHandle, RouteMode, RouteRequest, RouteStatus
+from dual_jbl_sound.domain import (
+    RouteHandle,
+    RouteMode,
+    RouteOutputRole,
+    RouteRequest,
+    RouteStatus,
+    VolumePercent,
+)
 from dual_jbl_sound.ports import RouteRuntimeResource, RouteRuntimeState
 from dual_jbl_sound.session_store import RouteSessionRecord, SessionResource, SessionStore
 
@@ -30,6 +37,16 @@ class SessionRouteAdapter(Protocol):
 
     def restore_route_state(self, state: RouteRuntimeState) -> RouteHandle:
         """Restore exact ownership in a fresh adapter process."""
+
+    def get_route_output_volume(
+        self, handle: RouteHandle, role: RouteOutputRole
+    ) -> VolumePercent:
+        """Read one active route output volume."""
+
+    def set_route_output_volume(
+        self, handle: RouteHandle, role: RouteOutputRole, volume: VolumePercent
+    ) -> VolumePercent:
+        """Set and read back one active route output volume."""
 
 
 class SessionStatus(StrEnum):
@@ -135,6 +152,39 @@ class RouteSessionManager:
                 ) from error
             self._store.clear()
             return SessionStatus.STOPPED
+
+    def get_volume(self, role: RouteOutputRole) -> VolumePercent:
+        """Read one active L/R playback volume while holding the session lock."""
+        with self._store.locked():
+            record, runtime, handle = self._prepare_volume_operation()
+            del record, runtime
+            return self._service.get_route_output_volume(handle, role)
+
+    def set_volume(self, role: RouteOutputRole, volume: VolumePercent) -> VolumePercent:
+        """Set one active L/R playback volume while holding the session lock."""
+        with self._store.locked():
+            record, runtime, handle = self._prepare_volume_operation()
+            del record, runtime
+            return self._service.set_route_output_volume(handle, role, volume)
+
+    def _prepare_volume_operation(self):
+        """Validate active LR session ownership before a volume operation."""
+        record = self._store.load()
+        if record is None or record.phase != "active" or record.mode != "lr":
+            raise RouteSessionError("Route volume requires an active L/R session.")
+        runtime = self._runtime_from_record(record)
+        try:
+            status = self._adapter.inspect_route_state(runtime)
+            if status is not RouteStatus.ACTIVE:
+                raise RouteSessionError("Route volume requires an ACTIVE L/R session.")
+            handle = self._adapter.restore_route_state(runtime)
+        except RouteSessionError:
+            raise
+        except Exception as error:
+            raise RouteSessionError(
+                self._safe_message(error, "Could not validate route volume ownership.")
+            ) from error
+        return record, runtime, handle
 
     def _inspect(self, record: RouteSessionRecord) -> SessionStatus:
         """Map adapter observation to a session state without changing the record."""

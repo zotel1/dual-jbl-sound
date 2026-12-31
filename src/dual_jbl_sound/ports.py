@@ -6,7 +6,14 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from dual_jbl_sound.domain import AudioOutput, RouteHandle, RouteRequest, RouteStatus
+from dual_jbl_sound.domain import (
+    AudioOutput,
+    RouteHandle,
+    RouteOutputRole,
+    RouteRequest,
+    RouteStatus,
+    VolumePercent,
+)
 
 
 @dataclass(frozen=True)
@@ -48,3 +55,13 @@ class AudioAdapter(Protocol):
 
     def stop_route(self, handle: RouteHandle) -> None:
         """Stop a route identified by its opaque handle."""
+
+    def get_route_output_volume(
+        self, handle: RouteHandle, role: RouteOutputRole
+    ) -> VolumePercent:
+        """Read one owned L/R playback-stream volume."""
+
+    def set_route_output_volume(
+        self, handle: RouteHandle, role: RouteOutputRole, volume: VolumePercent
+    ) -> VolumePercent:
+        """Set and read back one owned L/R playback-stream volume."""

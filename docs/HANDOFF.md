@@ -196,11 +196,11 @@ approval. It does not claim physical audibility, acoustic synchronization,
 latency compensation, or JBL compatibility. Hardware reference flags remain
 open for later validation.
 
-## Proposed F02 sequence (not started)
+## F02 sequence
 
-1. **F02-001 — volume contracts:** model per-output volume, validate bounds and
-   read/change operations, and keep changes acotados to owned routes rather
-   than global defaults.
+1. **F02-001 — volume contracts:** completed locally and pending review; model
+   per-output volume, validate bounds and read/change operations, and keep
+   changes acotados to owned routes rather than global defaults.
 2. **F02-002 — secure volume persistence/CLI:** define safe session/config
    persistence and expose volume commands only if the ownership contract is
    clear; do not implement yet.
@@ -209,7 +209,32 @@ open for later validation.
 4. **F02-004 — authorized physical validation:** measure with reference devices,
    document uncertainty, and close only what the evidence supports.
 
-F02 requires separate authorization before implementation or physical tests.
+F02-002 onward requires separate authorization before implementation or
+physical tests.
+
+## DJ-F02-001 route volume scope
+
+F02-001 is the first authorized F02 work unit. It adds only typed application
+and session-manager operations for playback-stream volume on an active L/R
+route. The adapter uses `set-sink-input-volume` on the unique fresh stream
+owned by the loopback role, with absolute 0–100% values and readback. It does
+not change physical/master sink volume, mute, defaults, mono routes, CLI
+commands, or persistent profiles. The ownership check is deliberately
+fail-closed, but a sequence of pactl observations and mutation is not atomic;
+stream replacement races are detected where possible and reported safely.
+
+F02-001 remains pending review. F02-002 may add CLI/profile behavior only after
+this contract is approved. Dot later validated the operation in a private
+PipeWire 1.4.2/WirePlumber 0.5.8 virtual-only session: `start lr` and
+`status ACTIVE` succeeded, and fresh-process `RouteSessionManager` reads and
+writes changed A and B independently (100/100, 50/100, 0/100, 100/50) while
+the other output remained unchanged. Synthetic 440 Hz and 880 Hz tones were
+used only to observe digital stream magnitudes; 50% is a Pulse volume curve,
+not a claim of half the amplitude. Master volume, mute, and the default were
+unchanged. Stop returned 0 and removed the session record and owned resources.
+This is virtual playback-stream evidence only: no physical hardware, audibility,
+latency, synchronization, or mono-volume behavior was validated. The new CLI
+volume commands and persistent profiles remain F02-002 scope.
 
 ## F10 boundary
 
@@ -242,5 +267,5 @@ F10 is implemented by this handoff.
 
 ## Owner next action
 
-Review this closure on the already integrated `dev`/`main` trees and approve or
-reject the F01 closure. After approval, authorize F02-001 separately.
+Review the F01 closure and this F02-001 contract on the integrated `dev`/`main`
+trees. Approve or reject F02-001 before authorizing F02-002.

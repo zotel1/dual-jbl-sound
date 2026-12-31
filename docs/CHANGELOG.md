@@ -11,6 +11,8 @@
 
 - Delay requests are software creation parameters, not acoustic measurements,
   live controls, automatic calibration, or synchronization proof.
+- Recorded Dot's virtual 0/0, +200, and -200 ms digital pulse results and the
+  authorized A2DP transport check, without upgrading them to acoustic proof.
 
 ## Unreleased — DJ-F02-002
 

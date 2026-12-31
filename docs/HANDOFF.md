@@ -276,8 +276,17 @@ the request requires explicit stop/start.
 
 The PipeWire/Pulse module-loopback creation semantics support the fixed software
 delay argument, but backend timing is not an acoustic guarantee. No physical or
-real delay measurement was performed by Codex; Dot's isolated measurement is
-the next review input.
+real delay measurement was performed by Codex. Dot's authorized virtual
+measurement used five synthetic 80 ms pulses per condition and found 0/0 ms at
+baseline, +200 ms for A=200/B=0, and -200 ms for A=0/B=200 at 5 ms digital
+window resolution. This does not establish acoustic or Bluetooth timing.
+
+Cristian also authorized a Bluetooth transport check with Logitech G435 and
+Sony WH-CH520 simultaneous A2DP. A=200/B=0 reached ACTIVE, `delay get` reported
+200/0, six low-level synthetic pulses ran through one stereo stream with both
+sinks RUNNING, and stop cleaned the route. No physical audibility, acoustic
+desynchronization measurement, synchronization guarantee, or JBL validation
+was established; F02-004 remains the physical evaluation/closure phase.
 
 ## F10 boundary
 

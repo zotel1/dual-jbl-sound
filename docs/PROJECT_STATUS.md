@@ -275,6 +275,21 @@ adjustment, automatic calibration, or synchronization proof. Changing it
 requires explicit stop/start. Physical/virtual delay measurement remains
 pending review; no real delay test was run by Codex.
 
+Dot later measured the virtual graph in an isolated PipeWire 1.4.2/WirePlumber
+0.5.8 policy session using two stereo virtual outputs and a common-clock
+digital capture. Five synthetic 80 ms pulses per condition produced baseline
+delays of 0/0 ms, A=200/B=0 at +200 ms, and A=0/B=200 at -200 ms, with 5 ms
+window resolution. This is digital virtual-graph evidence, not acoustic or
+Bluetooth timing accuracy.
+
+Cristian additionally authorized a Bluetooth transport check with Logitech G435
+and Sony WH-CH520 in simultaneous A2DP. An L/R route with A=200/B=0 reported
+ACTIVE and `delay get` 200/0; six low-level synthetic pulses ran through one
+stereo stream with both sinks RUNNING and `paplay` successful. Stop cleaned all
+resources and preserved master, mute, and default state. This confirms the
+software path and requested-module placement only: no physical audibility,
+acoustic offset, synchronization, or JBL compatibility was established.
+
 The session record lives under `$XDG_RUNTIME_DIR/dual-jbl-sound/`, requires a
 user-owned 0700 directory and 0600 record/lock files, uses a non-blocking
 `fcntl.flock` on a stable lock inode, and is atomically replaced. Record and

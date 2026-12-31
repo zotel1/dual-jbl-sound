@@ -252,6 +252,22 @@ containment gate, 300 ms stream-local latency, and aggregate diagnostics with
 the same synthetic source and duration. No code or production contract is
 changed by this protocol; no physical receiver test is included here.
 
+The owner-authorized single-output AirPlay comparison was subsequently run
+directly to the exact Sony sink with the same temporary containment pattern,
+Shairport Sync 4.3.7-1 extracted and hash-verified, 64 KiB prefetch, and 300 ms
+stream-local latency. No virtual route or second simulated device was used.
+The 60.059-second run transferred 10,731,520 input bytes and 10,649,600 output
+bytes; the 81,920-byte difference at planned stop was bounded queue/in-flight
+data, not evidence of playback loss. Post-start queue waits and empty polls
+were zero, producer max read was 0.415 ms, producer backpressure was 59.931 s
+over 770 waits, and output-capacity waiting was 56.746 s over 646 calls.
+Cristian reported no cuts and adequate volume. These metrics are not directly
+comparable to the dual bridge harness. Cleanup removed receiver, guard,
+listener, and route resources and preserved the default. A subjective lower
+volume when both devices are used remains unmeasured; no volume/global setting
+was changed. This narrows the hypothesis space but does not establish a cause
+or synchronization. A second real device is required for dual comparison.
+
 ## Verified repository state
 
 - F01-005 is integrated in `dev` at `1dfa3a45105f4f79dfa7f6cd06d37117b0893605`

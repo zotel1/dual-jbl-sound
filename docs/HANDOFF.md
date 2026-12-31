@@ -446,6 +446,25 @@ default preservation, and any user-observed cuts separately. No second device
 should be implied, and no receiver, mDNS, firewall, microphone, or physical
 trial is part of this documentation-only unit.
 
+Dot later completed the owner-authorized real single-output AirPlay comparison
+using the same temporary containment pattern, official Debian Shairport Sync
+4.3.7-1 extracted with verified hashes, stdout PCM, the existing prefetch, and
+native `pw-play` directly targeting the exact Sony sink. No virtual route or
+second simulated device was used. The 60.059-second run produced 10,731,520
+input bytes and 10,649,600 output bytes; the 81,920-byte difference at planned
+stop consisted of bounded queue/in-flight data and is not evidence of playback
+loss. Post-start queue waits and empty polls were zero; producer maximum read
+was 0.415 ms, producer backpressure was 59.931 s over 770 waits, and output
+capacity waiting was 56.746 s over 646 calls, with 0.1285 s maximum write
+time. The user reported no cuts and adequate volume. These write metrics are
+not directly comparable to the dual bridge's independent harness. Cleanup
+verified no receiver, guard, listener, or residual route and preserved the
+default. The user perceived lower volume when both devices are used; this was
+not measured, and no volume or global setting was changed. The result narrows
+but does not prove a cause in dual-device scheduling, radio behavior, feeder
+differences, or hardware. A second real device is required for the next dual
+comparison.
+
 ## DJ-F02-001 route volume scope
 
 F02-001 is the first authorized F02 work unit. It adds only typed application

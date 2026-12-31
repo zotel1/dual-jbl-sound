@@ -175,6 +175,16 @@
   production single-output mode or claim AirPlay, synchronization, or physical
   compatibility.
 
+### Verified evidence
+
+- Recorded the owner-authorized single-output AirPlay comparison to the exact
+  Sony sink: 60.059 seconds, 10,731,520 input bytes, 10,649,600 output bytes,
+  zero post-start queue waits/empty polls, no user-reported cuts, and clean
+  receiver/guard/listener/route teardown with default preserved. The 81,920
+  bytes remaining at planned stop were bounded queue/in-flight data. The
+  single-output metrics are not directly comparable to the dual bridge
+  harness; no cause, synchronization, or volume difference was proven.
+
 ## Unreleased — DJ-F03-008
 
 ### Added

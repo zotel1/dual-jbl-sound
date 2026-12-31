@@ -134,3 +134,19 @@ remap-source capture fallback. The adapter derives the exact three-module plan
 during recovery and refuses altered or ambiguous resources. This is a configuration/lifecycle decision, not proof of channel
 isolation; an authorized virtual-sink FL/FR measurement is required before
 physical validation.
+
+## D-019 — Probe AirPlay capabilities before installing or starting a receiver
+
+F03-001 adds only a read-only `AirPlayCapabilityProbe`. It checks an already
+available `shairport-sync` executable with fixed `--version` and `--help`
+arguments, bounded timeout, no shell, and an injected runner for tests. Missing
+executables and command failures return an unavailable result without exposing
+stderr or starting a receiver. Backend hints are conservative standalone-token
+matches; the probe does not infer AirPlay 1/2 support, advertise mDNS, open
+ports, or claim PulseAudio target fail-closed behavior.
+
+The Debian Trixie candidate is Shairport Sync 4.3.7-1 and depends on Avahi and
+PulseAudio libraries. Its documented PulseAudio backend accepts `pa.sink`, but
+the inspected backend does not prove a no-fallback stream guarantee. F03-002
+must therefore design explicit ownership and fallback validation before any
+installation or receiver lifecycle work is authorized.

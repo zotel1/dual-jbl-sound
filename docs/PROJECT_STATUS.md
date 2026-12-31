@@ -2,14 +2,17 @@
 
 ## Current phase
 
-**F02-004 — physical validation handoff: pending controlled retest.** F00-001 through
+**F03-001 — AirPlay feasibility: capability probe only.** F00-001 through
 F00-004 and F01-001 through F01-005 are integrated in `dev`. The local CLI now
 supports discovery, mono duplication, L/R channel routing, status, stop, and
-private cross-process recovery. F02-001 route-stream volume is integrated
-integrated; F02-002 adds explicit CLI operations and named profiles; F02-003
-adds bounded fixed delay requests at route creation. F02-004 documents the
-deferred physical acceptance retest. Physical
-audibility, synchronization, and JBL compatibility remain open.
+private cross-process recovery. F02-001 route-stream volume is integrated; F02-002 adds explicit CLI operations
+and named profiles; F02-003 adds bounded fixed delay requests at route creation.
+F02-004 documents the deferred physical acceptance retest. Physical audibility,
+synchronization, and JBL compatibility remain open.
+
+F03-001 adds only a read-only capability probe for an already-installed
+`shairport-sync`. It does not install packages, start a receiver, publish mDNS,
+open ports, or claim AirPlay 1/2 compatibility.
 
 ## Verified repository state
 
@@ -20,7 +23,7 @@ audibility, synchronization, and JBL compatibility remain open.
 - The application now contains pure domain/application contracts, a read-only
   PipeWire/PulseAudio discovery adapter, and fake-verifiable temporary mono/LR
   route lifecycles; it has no physical audibility or synchronization proof.
-- It does not implement latency control, AirPlay, a REST/WebSocket
+- It does not implement latency control, an AirPlay receiver, a REST/WebSocket
   API, or a web/PWA interface.
 - CI runs Ruff and pytest on Python 3.11. Its development tools are installed
   from the pinned `requirements-dev.txt` file. PR #16 (feature→dev) and PR #17

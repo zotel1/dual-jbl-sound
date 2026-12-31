@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — DJ-F03-001
+
+### Added
+
+- Added a read-only, injected capability probe for an already-installed
+  `shairport-sync` executable using bounded `--version` and `--help` checks.
+
+### Limits
+
+- No package installation, receiver startup, mDNS advertisement, network
+  listener, AirPlay 1/2 compatibility claim, or target fail-closed guarantee is
+  included. These require later authorized work.
+
 ## Unreleased — DJ-F02-004
 
 ### Changed

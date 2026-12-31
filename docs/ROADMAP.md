@@ -51,14 +51,16 @@ evidence.
 
 ## F03 — AirPlay
 
-**Status:** F03-001 feasibility probe implemented locally; no receiver is
-installed, started, or advertised. F03-002 requires separate authorization.
+**Status:** F03-001 integrated; F03-002 receiver plan implemented locally. No
+receiver is installed, started, or advertised. F03-003 requires separate
+authorization.
 
 - Integrate Shairport Sync or an equivalent receiver behind an adapter.
 - Run it as a user-session service and feed its stream to the routing engine.
 
-Sequence: F03-001 read-only capability probe; F03-002 authorized package and
-runtime design/probe; F03-003 owned binding and fallback-safety validation; and
+Sequence: F03-001 read-only capability probe (integrated); F03-002 authorized
+package/runtime plan and safe config serialization; F03-003 owned PCM bridge
+and fallback-safety validation; and
 F03-004 local iPhone/LAN validation and closure. AirPlay 1 is the initial
 candidate because Debian provides a stable package, but the probe does not
 claim AirPlay 1/2 compatibility.

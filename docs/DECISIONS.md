@@ -150,3 +150,18 @@ PulseAudio libraries. Its documented PulseAudio backend accepts `pa.sink`, but
 the inspected backend does not prove a no-fallback stream guarantee. F03-002
 must therefore design explicit ownership and fallback validation before any
 installation or receiver lifecycle work is authorized.
+
+## D-020 — Use a private stdout plan before direct PulseAudio binding
+
+The F03-002 plan renders only a user-session Shairport Sync configuration with
+an explicit interface, non-privileged RTSP/UDP ports, mandatory private
+password, Avahi discovery, stereo playback, and the `stdout` audio backend.
+The future supervisor will pass only `-c <private-config> -o stdout`; secrets
+are never placed in argv or logs. This is a plan/serializer, not a receiver
+runtime or filesystem writer.
+
+The stdout stream will later require a controlled PCM bridge to an explicitly
+owned PipeWire target. Direct `pa.sink` is not accepted as fail-closed proof:
+the inspected backend does not set a no-move flag. F03-003 must test bridge
+format, buffering, target loss, and cleanup in isolated virtual audio before
+any LAN advertisement or iPhone test.

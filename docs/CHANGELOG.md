@@ -130,6 +130,10 @@
   both substitute A2DP outputs; it bypassed AirPlay and the supervisor and is
   therefore only a control, not an AirPlay acceptance result.
 
+- Documented the third authorized physical AirPlay retest with stream-local
+  300 ms latency: delivery reached nominal rate with only occasional reported
+  interruptions, but continuous playback and synchronization remain unproven.
+
 ## Unreleased — DJ-F02-003
 
 ### Added

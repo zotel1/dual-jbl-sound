@@ -141,6 +141,16 @@ setting.
 The runtime CLI keeps its default latency unchanged; the 300 ms value is
 currently injected only by the isolated supervisor/benchmark harness.
 
+On an owner-authorized physical retest with that stream-local 300 ms setting,
+the receiver delivered 18,776,064 of 18,841,600 received PCM bytes, with a
+bounded 65,536-byte queue at intentional cancellation and an average delivered
+rate of 177,122 B/s versus 176,400 nominal. The owner reported only occasional
+near-underruns and perceived near-synchrony; this is improved but not proof of
+continuous playback or measured synchronization. Bluetooth and route error
+counters were zero, and cleanup preserved STOPPED/default with no receiver or
+temporary guard remaining. The virtual run on the same revision measured
+120/90 ms digital gaps at 300 ms stream latency, not zero gaps.
+
 Dot's isolated virtual PipeWire comparison improved the 10-second run from
 158,365 B/s to 168,373 B/s and reduced observed digital monitor gaps from
 approximately 1,320/1,350 ms to 190/190 ms. A 20-second run reached 172,372

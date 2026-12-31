@@ -296,6 +296,15 @@ contention. A virtual run with 300 ms latency on the owned stream showed zero
 global default. The 300 ms option is injected only by the isolated
 supervisor/benchmark harness; the runtime CLI remains at its existing default.
 
+The next authorized physical retest using that owned-stream setting improved
+delivery substantially: 18,776,064 of 18,841,600 PCM bytes reached the bridge,
+the bounded queue held 65,536 bytes at intentional cancellation, and the
+average delivered rate was 177,122 B/s against 176,400 nominal. Cristian heard
+only occasional short interruptions and perceived near-synchrony; neither is a
+measurement or acceptance claim. Bluetooth/route error counters were zero and
+cleanup preserved STOPPED/default. The virtual 20-second run measured 120/90
+ms digital gaps, so zero-cut playback is still unproven.
+
 That isolated comparison is now available: the 10-second baseline sustained
 158,365 B/s with approximately 1,320/1,350 ms digital gaps; the optimized
 commit sustained 168,373 B/s with 190/190 ms gaps. A 20-second optimized run

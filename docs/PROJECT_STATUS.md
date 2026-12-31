@@ -234,23 +234,18 @@ authorization.
 
 ## DJ-F03-009 single-output control
 
-The next diagnostic compares AirPlay to one exact A2DP sink without changing
-the product's two-destination contract. The reusable path is the existing
-`OwnedPcmBridge` plus `PipeWireBridgeGraph`: native `pw-play` receives the
-synthetic S16LE stereo 44.1 kHz stream and targets only the selected sink with
-no-reconnect/no-fallback properties. A test-only target must verify exact sink
-ownership, the process and FL/FR links, route loss, and cleanup; it must never
-fall back to the default sink.
+DJ-F03-009 compared AirPlay to one exact A2DP sink without changing the
+product's two-destination contract. Native `pw-play` received the diagnostic
+PCM and targeted only the selected sink with no-reconnect/no-fallback
+properties. The physical trial used an independent diagnostic pipeline;
+`OwnedPcmBridge` remains exclusive to product-owned routes and was not used to
+claim ownership of a physical sink. The target, process, links, route loss, and
+cleanup were checked without fallback to the default sink.
 
 The local control was already validated directly to WH-CH520, without AirPlay
 or a dual route: 60 seconds, 10,584,000 bytes written, exact target, exit 0,
 no cork, STOPPED cleanup, and default preserved. Cristian reported no cuts.
 This is a single-output control and not evidence of AirPlay or synchronization.
-
-The pending AirPlay trial will use the existing receiver supervisor, prefetch,
-containment gate, 300 ms stream-local latency, and aggregate diagnostics with
-the same synthetic source and duration. No code or production contract is
-changed by this protocol; no physical receiver test is included here.
 
 The owner-authorized single-output AirPlay comparison was subsequently run
 directly to the exact Sony sink with the same temporary containment pattern,
@@ -266,7 +261,10 @@ comparable to the dual bridge harness. Cleanup removed receiver, guard,
 listener, and route resources and preserved the default. A subjective lower
 volume when both devices are used remains unmeasured; no volume/global setting
 was changed. This narrows the hypothesis space but does not establish a cause
-or synchronization. A second real device is required for dual comparison.
+or synchronization. The local control used a synthetic tone while AirPlay used
+the owner's source, so they are not an apples-to-apples source comparison. The
+F03-008 dual local control remains pending because a second real device was
+unavailable.
 
 An additional private digital volume control on software base `6126c4a` used
 two null sinks, a 6-second 440 Hz S16LE stereo tone, and 300 ms stream-local

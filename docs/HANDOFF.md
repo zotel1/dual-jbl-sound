@@ -422,13 +422,13 @@ is still pending explicit owner authorization.
 
 This unit does not change the product's two-destination route contract or add a
 production single-output mode. The control is a temporary, exact single-sink
-comparison: native `pw-play` receives the same S16LE stereo 44.1 kHz synthetic
-source and targets one selected A2DP sink with `node.dont-reconnect=true` and
-`node.dont-fallback=true`. The existing `OwnedPcmBridge` and
-`PipeWireBridgeGraph` ownership checks are the reusable safety boundary; a
-test-only target must prove the exact sink, process, FL/FR links, route/session
-ownership, and cleanup before reporting success. No fallback by name or
-default sink is allowed.
+comparison: native `pw-play` receives S16LE stereo 44.1 kHz PCM and targets one
+selected A2DP sink with `node.dont-reconnect=true` and
+`node.dont-fallback=true`. `OwnedPcmBridge` remains exclusive to product-owned
+routes; the physical single-output trial used an independent diagnostic
+pipeline and must not be described as a product route. Any future test-only
+target must prove the exact sink, process, FL/FR links, and cleanup. No fallback
+by name or default sink is allowed.
 
 The comparable local control was already run directly to WH-CH520 without
 AirPlay or the dual route: 60 seconds of low-level 440 Hz synthetic stereo
@@ -437,14 +437,12 @@ preserved, and STOPPED cleanup. Cristian reported no cuts. This is a single
 output local control only; it proves neither synchronization nor AirPlay
 behavior.
 
-The pending AirPlay comparison should reuse the existing supervisor, PCM
-prefetch, stream-local 300 ms setting, containment gate, and numeric
-`PcmStreamDiagnostics`, but direct stdout into only the exact Sony target. Run
-the local control and AirPlay control with the same synthetic source and
-duration, retain only aggregate metrics, and report target loss, cleanup,
-default preservation, and any user-observed cuts separately. No second device
-should be implied, and no receiver, mDNS, firewall, microphone, or physical
-trial is part of this documentation-only unit.
+The real AirPlay comparison below used an independent diagnostic pipeline,
+direct stdout to the exact Sony target, and the owner's AirPlay source rather
+than the synthetic local-control source. Its metrics therefore are not an
+apples-to-apples performance comparison. No second device should be implied.
+The F03-008 dual local control remains pending because a second real device was
+not available.
 
 Dot later completed the owner-authorized real single-output AirPlay comparison
 using the same temporary containment pattern, official Debian Shairport Sync

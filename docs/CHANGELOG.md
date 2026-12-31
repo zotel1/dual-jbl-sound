@@ -166,14 +166,13 @@
 - Documented a single-output control protocol that reuses the existing owned
   PCM bridge and exact `pw-play` target without changing the dual-output product
   contract. The local WH-CH520 control was already observed for 60 seconds with
-  10,584,000 bytes written, exit 0, no cork, and clean STOPPED/default state;
-  AirPlay comparison remains pending.
+  10,584,000 bytes written, exit 0, and clean STOPPED/default state. The
+  subsequent AirPlay comparison used a separate diagnostic pipeline and source.
 
 ### Limits
 
-- This is documentation and protocol preparation only. It does not add a
-  production single-output mode or claim AirPlay, synchronization, or physical
-  compatibility.
+- This documentation does not add a production single-output mode or claim
+  synchronization, acoustic equality, or general physical compatibility.
 
 ### Verified evidence
 

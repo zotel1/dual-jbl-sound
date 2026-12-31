@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from dataclasses import dataclass, field
 from typing import Any
@@ -15,20 +16,26 @@ from dual_jbl_sound.pipewire_bridge import PipeWireBridgeGraph
 
 def _object(kind: str, object_id: int, props: dict[str, Any]) -> dict[str, Any]:
     """Build one minimal pw-dump object."""
-    return {"id": object_id, "type": f"PipeWire:Interface:{kind}", "info": {"props": props}}
+    return {
+        "id": object_id,
+        "object.serial": object_id + 1000,
+        "type": f"PipeWire:Interface:{kind}",
+        "info": {"props": props},
+    }
 
 
 def _dump() -> list[dict[str, Any]]:
     """Build a sink, owned stream, ports, and two exact links."""
     return [
         _object("Node", 100, {"node.name": "dual_sink", "media.class": "Audio/Sink"}),
+        _object("Client", 50, {"pipewire.sec.pid": 4242, "pipewire.sec.uid": os.getuid()}),
         _object(
             "Node",
             200,
             {
                 "node.name": "airplay_bridge_1",
                 "media.class": "Stream/Output/Audio",
-                "application.process.id": "4242",
+                "client.id": 50,
             },
         ),
         _object("Port", 101, {"node.id": 100, "port.direction": "in", "audio.channel": "FL"}),
@@ -74,24 +81,20 @@ def test_graph_parses_owned_stream_and_exact_channel_links():
 
 
 def test_graph_uses_fixed_numeric_pw_link_argv():
-    """Link and unlink only the explicitly observed numeric ports."""
+    """Link only the explicitly observed numeric ports."""
     runner = FakeRunner()
     graph = _graph(runner)
 
     graph.link(201, 101)
-    graph.unlink(201, 101)
 
-    assert runner.calls[-2:] == [
-        ["pw-link", "-w", "201", "101"],
-        ["pw-link", "-d", "201", "101"],
-    ]
+    assert runner.calls[-1] == ["pw-link", "-w", "201", "101"]
 
 
 def test_graph_rejects_wrong_pid_and_wrong_stream_class():
     """Refuse a preexisting or foreign stream even when its name collides."""
     runner = FakeRunner()
     runner.payload[1]["info"]["props"]["media.class"] = "Audio/Source"
-    runner.payload[1]["info"]["props"]["application.process.id"] = 99
+    runner.payload[1]["info"]["props"]["pipewire.sec.pid"] = 99
 
     with pytest.raises(PcmBridgeError, match="preexisting"):
         _graph(runner).inspect(BridgeTarget("route", "dual_sink", "lr"), "airplay_bridge_1")

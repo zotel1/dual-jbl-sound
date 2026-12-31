@@ -184,9 +184,9 @@ The future AirPlay PCM path uses a raw S16LE stereo `pw-play` consumer with
 The bridge may link only the two stream ports and two sink ports observed from
 the active owned route; it never resolves a default sink or accepts caller
 supplied numeric IDs. It checks route and graph ownership before each write and
-removes only its own links/process on failure. The current implementation is an
-injected orchestration contract; real `pw-dump`/`pw-link` integration and
-virtual-audio validation are still required.
+removes only its own links/process on failure. The current implementation includes the concrete `pw-dump`/`pw-link` adapter;
+only isolated virtual-audio validation remains. It never disconnects by stale
+IDs after process exit; links must disappear with the owned stream.
 
 ## D-023 — Keep AirPlay PCM bridging foreground and stdin-only
 

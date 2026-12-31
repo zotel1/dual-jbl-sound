@@ -4,7 +4,7 @@
 
 ### Added
 
-- Added a fake-verifiable owned PCM bridge contract for S16LE stereo stdout
+- Added an owned PCM bridge contract and concrete PipeWire graph adapter for S16LE stereo stdout
   input, exact observed ports, bounded streaming, target-loss detection, and
   owned cleanup.
 

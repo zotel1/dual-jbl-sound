@@ -90,7 +90,8 @@ class PipeWireBridgeGraph(BridgeGraph):
         sink = self._find_sink(nodes, target.sink_name)
         if sink is None:
             return BridgeGraphSnapshot(False, target.sink_name)
-        stream = self._find_stream(nodes, stream_name)
+        clients = self._clients(objects)
+        stream = self._find_stream(nodes, clients, stream_name)
         ports = self._ports(objects)
         sink_ports = self._channel_ports(ports, sink["id"], "in")
         if stream is None:
@@ -104,15 +105,12 @@ class PipeWireBridgeGraph(BridgeGraph):
             stream_ports,
             sink_ports,
             links,
+            stream.get("object.serial"),
         )
 
     def link(self, source_port: int, sink_port: int) -> None:
         """Link two freshly observed numeric ports with pw-link -w."""
         self._run_link(["pw-link", "-w", str(self._port(source_port)), str(self._port(sink_port))])
-
-    def unlink(self, source_port: int, sink_port: int) -> None:
-        """Disconnect two freshly observed numeric ports with pw-link -d."""
-        self._run_link(["pw-link", "-d", str(self._port(source_port)), str(self._port(sink_port))])
 
     def _dump(self) -> list[Mapping[str, Any]]:
         """Run pw-dump and parse only a bounded JSON list of objects."""
@@ -173,7 +171,10 @@ class PipeWireBridgeGraph(BridgeGraph):
         return matches[0] if matches else None
 
     def _find_stream(
-        self, nodes: list[Mapping[str, Any]], stream_name: str
+        self,
+        nodes: list[Mapping[str, Any]],
+        clients: list[Mapping[str, Any]],
+        stream_name: str,
     ) -> Mapping[str, Any] | None:
         """Find the stream by name and owned process PID, rejecting collisions."""
         matches = [node for node in nodes if self._props(node).get("node.name") == stream_name]
@@ -181,12 +182,21 @@ class PipeWireBridgeGraph(BridgeGraph):
             return None
         if self._process_pid is None:
             raise PcmBridgeError("PCM process identity is not bound.")
-        owned = [
-            node
-            for node in matches
-            if self._process_id(self._props(node)) == self._process_pid
-            and self._props(node).get("media.class") in {"Audio/Source", "Stream/Output/Audio"}
-        ]
+        owned = []
+        for node in matches:
+            props = self._props(node)
+            client_id = props.get("client.id")
+            client_matches = [client for client in clients if client.get("id") == client_id]
+            if len(client_matches) != 1:
+                continue
+            client_props = self._props(client_matches[0])
+            if (
+                self._process_id(client_props) == self._process_pid
+                and self._process_uid(client_props) == os.getuid()
+                and props.get("media.class") in {"Audio/Source", "Stream/Output/Audio"}
+                and type(node.get("object.serial")) is int
+            ):
+                owned.append(node)
         if len(matches) != 1 or len(owned) != 1:
             raise PcmBridgeError("PCM stream name is preexisting or not owned.")
         return owned[0]
@@ -194,12 +204,27 @@ class PipeWireBridgeGraph(BridgeGraph):
     @staticmethod
     def _process_id(props: Mapping[str, Any]) -> int | None:
         """Read the observable process ID from allowlisted node properties."""
-        value = props.get("application.process.id", props.get("node.process.id"))
+        value = props.get("pipewire.sec.pid")
         if type(value) is int:
             return value
         if isinstance(value, str) and value.isdecimal():
             return int(value)
         return None
+
+    @staticmethod
+    def _process_uid(props: Mapping[str, Any]) -> int | None:
+        """Read the observable client UID used for same-user ownership."""
+        value = props.get("pipewire.sec.uid")
+        if type(value) is int:
+            return value
+        if isinstance(value, str) and value.isdecimal():
+            return int(value)
+        return None
+
+    @staticmethod
+    def _clients(objects: list[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+        """Select client objects used to bind a node to its Popen process."""
+        return [item for item in objects if str(item.get("type", "")).endswith(":Client")]
 
     @staticmethod
     def _ports(objects: list[Mapping[str, Any]]) -> list[Mapping[str, Any]]:

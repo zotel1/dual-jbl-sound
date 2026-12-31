@@ -218,8 +218,8 @@ must not be inferred from software or virtual tests.
 F03-001 is integrated as a read-only capability probe. F03-002 now defines a
 pure receiver plan: private config, explicit interface, bounded non-privileged
 ports, mandatory password, Avahi discovery, and stdout audio output. It does
-not install or start Shairport Sync. F03-003 now contains a fake-verifiable owned PCM bridge contract with
-fail-closed target loss handling. A concrete `pw-dump`/`pw-link` graph adapter and foreground `airplay bridge`
+not install or start Shairport Sync. F03-003 now contains an owned PCM bridge contract and concrete graph adapter
+with fail-closed target loss handling. A concrete `pw-dump`/`pw-link` graph adapter and foreground `airplay bridge`
 entrypoint now exist. No live execution has been performed; virtual-audio
 validation remains required before any trusted-LAN iPhone test. The configured interface must not be treated as listener or
 firewall containment; verify the actual network boundary first. AirPlay generation, audibility, and synchronization remain

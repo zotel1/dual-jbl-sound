@@ -34,6 +34,7 @@ class BridgeGraphSnapshot:
     stream_ports: tuple[int, int] | None = None
     sink_ports: tuple[int, int] | None = None
     links: tuple[tuple[int, int], ...] = ()
+    stream_serial: int | None = None
 
 
 class BridgeGraph(Protocol):
@@ -47,10 +48,6 @@ class BridgeGraph(Protocol):
 
     def link(self, source_port: int, sink_port: int) -> None:
         """Create one exact observed link."""
-
-    def unlink(self, source_port: int, sink_port: int) -> None:
-        """Remove one link previously created by this bridge."""
-
 
 class BridgeProcess(Protocol):
     """Describe the limited process surface used by the bridge."""
@@ -135,6 +132,7 @@ class OwnedPcmBridge:
         self._target: BridgeTarget | None = None
         self._links: tuple[tuple[int, int], ...] = ()
         self._stream_name: str | None = None
+        self._stream_serial: int | None = None
         self._io_timeout = stop_timeout
 
     def start(self, target: BridgeTarget, stream_name: str) -> None:
@@ -155,12 +153,27 @@ class OwnedPcmBridge:
             self._graph.set_process_pid(process.pid)
             snapshot = self._wait_for_stream(target, stream_name)
             assert snapshot.stream_ports is not None and snapshot.sink_ports is not None
+            self._stream_serial = snapshot.stream_serial
             links = tuple(zip(snapshot.stream_ports, snapshot.sink_ports, strict=True))
-            for source_port, sink_port in links:
+            for index, (source_port, sink_port) in enumerate(links):
+                fresh = self._graph.inspect(target, stream_name)
+                self._validate_snapshot(
+                    target,
+                    fresh,
+                    stream_name,
+                    False,
+                    self._stream_serial,
+                    links[:index],
+                )
+                if (
+                    fresh.stream_ports != snapshot.stream_ports
+                    or fresh.sink_ports != snapshot.sink_ports
+                ):
+                    raise PcmBridgeError("PCM bridge ports changed before linking.")
                 self._graph.link(source_port, sink_port)
             self._links = links
             final = self._graph.inspect(target, stream_name)
-            self._validate_snapshot(target, final, stream_name, True)
+            self._validate_snapshot(target, final, stream_name, True, self._stream_serial)
             if set(final.links) != set(links):
                 raise PcmBridgeError("PCM bridge links are not exact and owned.")
         except Exception as error:
@@ -177,7 +190,9 @@ class OwnedPcmBridge:
             pending = b""
             while True:
                 snapshot = self._graph.inspect(self._target, self._stream_name)
-                self._validate_snapshot(self._target, snapshot, self._stream_name, True)
+                self._validate_snapshot(
+                    self._target, snapshot, self._stream_name, True, self._stream_serial
+                )
                 chunk = self._read_ready(source)
                 if not chunk:
                     break
@@ -202,7 +217,7 @@ class OwnedPcmBridge:
             raise PcmBridgeError("PCM streaming failed safely.") from error
 
     def stop(self) -> None:
-        """Stop the owned process and remove only links created by this bridge."""
+        """Stop the owned process and verify its graph resources disappeared."""
         cleanup_error: Exception | None = None
         process = self._process
         if process is not None:
@@ -219,17 +234,15 @@ class OwnedPcmBridge:
         if self._target is not None and self._stream_name is not None:
             try:
                 snapshot = self._graph.inspect(self._target, self._stream_name)
-                if snapshot.stream_name == self._stream_name and snapshot.links:
-                    if set(snapshot.links) != set(self._links):
-                        raise PcmBridgeError("PCM bridge cleanup found changed links.")
-                    for source_port, sink_port in snapshot.links:
-                        self._graph.unlink(source_port, sink_port)
+                if snapshot.stream_name == self._stream_name or snapshot.links:
+                    raise PcmBridgeError("PCM bridge resources remained after process exit.")
             except Exception as error:
                 cleanup_error = cleanup_error or error
         self._process = None
         self._links = ()
         self._target = None
         self._stream_name = None
+        self._stream_serial = None
         if cleanup_error is not None:
             raise PcmBridgeError("PCM bridge cleanup failed safely.") from cleanup_error
 
@@ -263,6 +276,7 @@ class OwnedPcmBridge:
         offset = 0
         deadline = time.monotonic() + self._io_timeout
         while offset < len(data):
+            self._revalidate_graph()
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise PcmBridgeError("PCM consumer did not accept data before timeout.")
@@ -279,6 +293,17 @@ class OwnedPcmBridge:
             if written <= 0:
                 raise PcmBridgeError("PCM consumer closed its input.")
             offset += written
+
+    def _revalidate_graph(self) -> None:
+        """Recheck exact route, stream serial, and links before each write."""
+        if self._target is None or self._stream_name is None:
+            raise PcmBridgeError("PCM bridge is not active.")
+        snapshot = self._graph.inspect(self._target, self._stream_name)
+        self._validate_snapshot(
+            self._target, snapshot, self._stream_name, True, self._stream_serial
+        )
+        if set(snapshot.links) != set(self._links):
+            raise PcmBridgeError("PCM bridge links changed during streaming.")
 
     def _wait_for_stream(self, target: BridgeTarget, stream_name: str) -> BridgeGraphSnapshot:
         """Poll for one exact stream without waiting indefinitely."""
@@ -309,12 +334,16 @@ class OwnedPcmBridge:
         snapshot: BridgeGraphSnapshot,
         stream_name: str,
         linked: bool,
+        expected_serial: int | None = None,
+        expected_links: tuple[tuple[int, int], ...] = (),
     ) -> None:
         """Require active route, exact sink, stream identity, and two-channel ports."""
         if not snapshot.route_active or snapshot.sink_name != target.sink_name:
             raise PcmBridgeError("Owned route is not active or its sink changed.")
         if snapshot.stream_name not in {None, stream_name}:
             raise PcmBridgeError("Unexpected PCM stream ownership.")
+        if expected_serial is not None and snapshot.stream_serial != expected_serial:
+            raise PcmBridgeError("PCM stream identity changed.")
         if linked and (
             snapshot.stream_ports is None
             or snapshot.sink_ports is None
@@ -325,5 +354,5 @@ class OwnedPcmBridge:
             expected = set(zip(snapshot.stream_ports, snapshot.sink_ports, strict=True))
             if set(snapshot.links) != expected:
                 raise PcmBridgeError("PCM bridge links are not exact and owned.")
-        elif snapshot.links:
+        elif set(snapshot.links) != set(expected_links):
             raise PcmBridgeError("PCM stream already has preexisting links.")

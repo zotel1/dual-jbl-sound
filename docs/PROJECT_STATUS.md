@@ -25,8 +25,8 @@ candidate evidence, not an AirPlay 2 claim.
 The pure plan model validates a safe ASCII announcement name and interface,
 mandatory strong password, RTSP port 1024–65535, and bounded UDP base/range of 10–32 without overflow. Its allowlist renders stereo `stdout` output with Avahi and
 builds only `shairport-sync -c <private-config> -o stdout`; secrets never enter
-argv. No filesystem writer, supervisor, receiver, mDNS advertisement, network
-listener, or PipeWire bridge exists yet. The configured interface is not a
+argv. No filesystem writer, supervisor, receiver, mDNS advertisement, or network
+listener exists yet; the PipeWire bridge is foreground-only and not a receiver. The configured interface is not a
 listener or firewall boundary: Shairport Sync 4.3.7 binds wildcard sockets and
 uses `general.interface` only to limit mDNS advertisement. Containment must be
 verified before LAN advertisement.
@@ -42,9 +42,9 @@ The bridge contract accepts only S16LE stereo frames at 44.1 kHz from a
 `BinaryIO` source and builds a fixed `pw-play` argv with `--target=0`,
 `node.autoconnect=false`, `node.dont-reconnect=true`, and
 `node.dont-fallback=true`. It validates an ACTIVE owned route before process
-creation, observes exact stream/sink ports through an injected graph adapter,
+creation, observes exact stream/sink ports and client PID/UID through the concrete graph adapter,
 creates exactly two owned links, checks the graph before each write, and
-cleans only its own links/process on EOF, truncation, target loss, or failure.
+terminates its own process and verifies that its links disappear on EOF, truncation, target loss, or failure.
 
 The concrete adapter now uses bounded `pw-dump` JSON inspection and fixed
 numeric `pw-link` commands, while `airplay bridge` is a foreground stdin

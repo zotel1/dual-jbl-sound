@@ -34,6 +34,8 @@ class FakeGraph:
     sink_ports: tuple[int, int] = (21, 22)
     links: list[tuple[int, int]] = field(default_factory=list)
     process_pid: int | None = None
+    stream_serial: int = 9001
+    linked: bool = False
 
     def set_process_pid(self, pid: int) -> None:
         """Record the owned fake process identity."""
@@ -42,17 +44,23 @@ class FakeGraph:
     def inspect(self, target: BridgeTarget, stream_name: str) -> BridgeGraphSnapshot:
         """Return the current deterministic graph snapshot."""
         del target
+        if not self.active:
+            self.links.clear()
+            self.linked = False
+            return BridgeGraphSnapshot(False, self.sink_name)
         return BridgeGraphSnapshot(
             self.active,
             self.sink_name,
             stream_name,
             self.stream_ports,
             self.sink_ports,
-            tuple(self.links),
+            tuple(self.links) if self.linked else (),
+            self.stream_serial,
         )
 
     def link(self, source_port: int, sink_port: int) -> None:
         """Record one exact graph link."""
+        self.linked = True
         self.links.append((source_port, sink_port))
 
     def unlink(self, source_port: int, sink_port: int) -> None:
@@ -67,6 +75,7 @@ class FakeProcess:
     stdin: io.BytesIO = field(default_factory=NonClosingBytesIO)
     returncode: int | None = None
     pid: int = 4242
+    graph: FakeGraph | None = None
 
     def poll(self) -> int | None:
         """Return the emulated process state."""
@@ -76,11 +85,15 @@ class FakeProcess:
         """Return the configured process exit code."""
         del timeout
         self.returncode = 0 if self.returncode is None else self.returncode
+        if self.graph is not None:
+            self.graph.active = False
         return self.returncode
 
     def terminate(self) -> None:
         """Terminate the emulated consumer."""
         self.returncode = 0
+        if self.graph is not None:
+            self.graph.active = False
 
     def kill(self) -> None:
         """Force-stop the emulated consumer."""
@@ -92,11 +105,13 @@ class FakeFactory:
     """Record fixed argv and return one fake process."""
 
     process: FakeProcess = field(default_factory=FakeProcess)
+    graph: FakeGraph | None = None
     calls: list[tuple[str, ...]] = field(default_factory=list)
 
     def __call__(self, args: tuple[str, ...]) -> FakeProcess:
         """Record process argv without spawning anything."""
         self.calls.append(args)
+        self.process.graph = self.graph
         return self.process
 
 
@@ -125,7 +140,7 @@ def test_pw_play_argv_disables_automatic_connection():
 def test_bridge_starts_links_streams_and_writes_complete_frames():
     """Validate target, link exactly two ports, stream PCM, and clean links."""
     graph = FakeGraph()
-    factory = FakeFactory()
+    factory = FakeFactory(graph=graph)
     bridge = OwnedPcmBridge(graph, factory, sleeper=lambda _: None)
 
     bridge.start(_target(), "airplay_bridge_1")
@@ -139,7 +154,7 @@ def test_bridge_starts_links_streams_and_writes_complete_frames():
 def test_bridge_rejects_inactive_route_before_process_creation():
     """Refuse a missing route without spawning or linking a consumer."""
     graph = FakeGraph(active=False)
-    factory = FakeFactory()
+    factory = FakeFactory(graph=graph)
 
     with pytest.raises(PcmBridgeError, match="not active"):
         OwnedPcmBridge(graph, factory).start(_target(), "airplay_bridge_1")
@@ -150,7 +165,7 @@ def test_bridge_rejects_inactive_route_before_process_creation():
 def test_bridge_rejects_partial_frame_and_cleans_owned_resources():
     """Stop safely when stdin contains a truncated stereo frame."""
     graph = FakeGraph()
-    factory = FakeFactory()
+    factory = FakeFactory(graph=graph)
     bridge = OwnedPcmBridge(graph, factory, sleeper=lambda _: None)
     bridge.start(_target(), "airplay_bridge_1")
 
@@ -164,7 +179,7 @@ def test_bridge_rejects_partial_frame_and_cleans_owned_resources():
 def test_bridge_stops_when_target_disappears_without_fallback():
     """Detect target loss before the next write and remove only owned links."""
     graph = FakeGraph()
-    factory = FakeFactory()
+    factory = FakeFactory(graph=graph)
     bridge = OwnedPcmBridge(graph, factory, sleeper=lambda _: None)
     bridge.start(_target(), "airplay_bridge_1")
     graph.active = False
@@ -177,8 +192,8 @@ def test_bridge_stops_when_target_disappears_without_fallback():
 
 def test_bridge_rejects_unexpected_graph_links():
     """Do not report success when the observed graph contains extra links."""
-    graph = FakeGraph(links=[(99, 100)])
-    factory = FakeFactory()
+    graph = FakeGraph(links=[(99, 100)], linked=True)
+    factory = FakeFactory(graph=graph)
     bridge = OwnedPcmBridge(graph, factory, sleeper=lambda _: None)
 
     with pytest.raises(PcmBridgeError, match="preexisting links"):
@@ -190,7 +205,7 @@ def test_bridge_rejects_unexpected_graph_links():
 def test_bridge_maps_process_failure_without_raw_details():
     """Report a safe process failure and clean links without exposing stderr."""
     graph = FakeGraph()
-    factory = FakeFactory(process=FakeProcess(returncode=1))
+    factory = FakeFactory(process=FakeProcess(returncode=1), graph=graph)
     bridge = OwnedPcmBridge(graph, factory, sleeper=lambda _: None)
     bridge.start(_target(), "airplay_bridge_1")
 

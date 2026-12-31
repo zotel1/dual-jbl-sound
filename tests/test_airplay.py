@@ -43,6 +43,7 @@ def test_probe_reports_available_backends_without_starting_receiver():
     assert result.available is True
     assert result.version == "4.3.7"
     assert result.pulse_backend is True
+    assert result.stdout_backend is False
     assert result.avahi_backend is True
     assert runner.calls == [
         ["/usr/bin/shairport-sync", "--version"],
@@ -104,6 +105,17 @@ def test_probe_requires_clean_help_and_uses_standalone_backend_tokens():
     assert result.available is True
     assert result.pulse_backend is False
     assert result.avahi_backend is False
+
+
+def test_probe_reports_stdout_backend_without_inferencing_airplay_generation():
+    """Expose stdout support while leaving protocol generation unspecified."""
+    runner = FakeRunner(help_text="output_backends: stdout pa; mdns_backends: avahi")
+    probe = AirPlayCapabilityProbe(runner=runner, executable_locator=lambda _: "/bin/receiver")
+
+    result = probe.probe()
+
+    assert result.available is True
+    assert result.stdout_backend is True
 
 
 @pytest.mark.parametrize("timeout", [0, -1, 10.1])

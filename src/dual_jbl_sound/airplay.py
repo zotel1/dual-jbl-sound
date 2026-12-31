@@ -33,6 +33,7 @@ class AirPlayCapability:
     executable: str | None = None
     version: str | None = None
     pulse_backend: bool = False
+    stdout_backend: bool = False
     avahi_backend: bool = False
     reason: str | None = None
 
@@ -74,6 +75,7 @@ class AirPlayCapabilityProbe:
             executable=path,
             version=version,
             pulse_backend=self._has_backend_token(help_text, "pa"),
+            stdout_backend=self._has_backend_token(help_text, "stdout"),
             avahi_backend=self._has_backend_token(help_text, "avahi"),
         )
 

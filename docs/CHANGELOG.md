@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — DJ-F03-002
+
+### Added
+
+- Added a pure, allowlisted Shairport Sync session configuration model and
+  renderer for a future private stdout bridge.
+
+### Limits
+
+- No package installation, filesystem writer, receiver process, mDNS service,
+  network listener, PCM bridge, AirPlay 1/2 claim, or fail-closed target
+  guarantee is included.
+
 ## Unreleased — DJ-F03-001
 
 ### Added

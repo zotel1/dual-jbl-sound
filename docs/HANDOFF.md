@@ -198,18 +198,18 @@ open for later validation.
 
 ## F02 sequence
 
-1. **F02-001 — volume contracts:** completed locally and pending review; model
+1. **F02-001 — volume contracts:** implemented and validated virtually; model
    per-output volume, validate bounds and read/change operations, and keep
    changes acotados to owned routes rather than global defaults.
-2. **F02-002 — secure volume persistence/CLI:** define safe session/config
-   persistence and expose volume commands only if the ownership contract is
-   clear; do not implement yet.
+2. **F02-002 — secure volume persistence/CLI:** implemented locally and pending
+   review; expose explicit stream-volume commands and named A/B profiles without
+   changing the legacy config or applying profiles automatically.
 3. **F02-003 — latency model:** define offsets, measurement inputs, and a
    supported compensation strategy without promising synchronization.
 4. **F02-004 — authorized physical validation:** measure with reference devices,
    document uncertainty, and close only what the evidence supports.
 
-F02-002 onward requires separate authorization before implementation or
+F02-003 onward requires separate authorization before implementation or
 physical tests.
 
 ## DJ-F02-001 route volume scope
@@ -223,8 +223,8 @@ commands, or persistent profiles. The ownership check is deliberately
 fail-closed, but a sequence of pactl observations and mutation is not atomic;
 stream replacement races are detected where possible and reported safely.
 
-F02-001 remains pending review. F02-002 may add CLI/profile behavior only after
-this contract is approved. Dot later validated the operation in a private
+F02-001 is integrated in the current base. F02-002 adds the CLI/profile layer
+and remains pending review. Dot validated the operation in a private
 PipeWire 1.4.2/WirePlumber 0.5.8 virtual-only session: `start lr` and
 `status ACTIVE` succeeded, and fresh-process `RouteSessionManager` reads and
 writes changed A and B independently (100/100, 50/100, 0/100, 100/50) while
@@ -234,7 +234,20 @@ not a claim of half the amplitude. Master volume, mute, and the default were
 unchanged. Stop returned 0 and removed the session record and owned resources.
 This is virtual playback-stream evidence only: no physical hardware, audibility,
 latency, synchronization, or mono-volume behavior was validated. The new CLI
-volume commands and persistent profiles remain F02-002 scope.
+volume commands and persistent profiles are covered by the F02-002 section below.
+
+## DJ-F02-002 CLI and profile scope
+
+The local CLI adds `volume get/set --output a|b --percent N` and explicit
+`volume profile save/show/apply --name NAME` commands. Profiles contain only
+schema, name, and A/B percentages; they use bounded ASCII names, private 0700
+directory/0600 files, atomic writes, a stable local lock, strict schema checks,
+and no legacy `config.json` migration. Apply reads the profile before entering
+the route lock, then validates the active L/R route and applies both values
+under one manager lock. If B fails after A succeeds, attempted outputs are
+restored only when the same owned route permits verified writes; otherwise the
+command reports that rollback could not be verified. No profile is auto-applied,
+and mono volume remains unsupported.
 
 ## F10 boundary
 
@@ -267,5 +280,5 @@ F10 is implemented by this handoff.
 
 ## Owner next action
 
-Review the F01 closure and this F02-001 contract on the integrated `dev`/`main`
-trees. Approve or reject F02-001 before authorizing F02-002.
+Review F02-001 and this F02-002 CLI/profile implementation on the integrated
+`dev`/`main` trees. Approve or reject F02-002 before authorizing F02-003.

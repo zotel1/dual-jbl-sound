@@ -2,10 +2,11 @@
 
 ## Current phase
 
-**F02-001 — route volume: pending review.** F00-001 through
+**F02-002 — CLI and volume profiles: pending review.** F00-001 through
 F00-004 and F01-001 through F01-005 are integrated in `dev`. The local CLI now
 supports discovery, mono duplication, L/R channel routing, status, stop, and
-private cross-process recovery. CLI volume profiles, latency, physical
+private cross-process recovery. F02-001 route-stream volume is integrated
+locally; F02-002 adds explicit CLI operations and named profiles. Latency, physical
 audibility, synchronization, and JBL compatibility remain open.
 
 ## Verified repository state
@@ -17,7 +18,7 @@ audibility, synchronization, and JBL compatibility remain open.
 - The application now contains pure domain/application contracts, a read-only
   PipeWire/PulseAudio discovery adapter, and fake-verifiable temporary mono/LR
   route lifecycles; it has no physical audibility or synchronization proof.
-- It does not implement volume or latency control, AirPlay, a REST/WebSocket
+- It does not implement latency control, AirPlay, a REST/WebSocket
   API, or a web/PWA interface.
 - CI runs Ruff and pytest on Python 3.11. Its development tools are installed
   from the pinned `requirements-dev.txt` file. PR #16 (feature→dev) and PR #17
@@ -212,8 +213,8 @@ stream owner, and stream index; it reads back the result and rejects races or
 inconsistent channel data. It never changes `set-sink-volume`, mute, defaults,
 mono combine-sink routes, or unrelated streams.
 
-CLI commands, persistent volume profiles, and mono volume behavior are deferred
-to F02-002. The operation is bounded but `pactl` calls are not atomic with
+CLI commands and persistent volume profiles are now implemented by F02-002;
+mono volume behavior remains unsupported. The operation is bounded but `pactl` calls are not atomic with
 PipeWire observation, so a concurrent stream replacement is detected by
 revalidation/readback rather than made impossible.
 
@@ -227,7 +228,19 @@ not a linear half-amplitude guarantee. Master volume, mute, and the default
 were unchanged. Stop returned 0 and removed the virtual sink, owned modules,
 and session record. This does not validate physical hardware, audibility,
 latency, synchronization, or mono volume; CLI volume commands and profiles
-remain F02-002 scope.
+remain outside this scope.
+
+## DJ-F02-002 CLI and volume profiles
+
+The CLI exposes `volume get/set --output a|b --percent 0..100`, delegating to
+the active L/R playback-stream contract. Named profiles support explicit
+`save`, `show`, and `apply` operations for only the A/B percentages. Names are
+ASCII `[A-Za-z0-9_-]{1,48}`; overwrite requires `--replace`. Profiles contain
+no device identities, MAC addresses, or ephemeral IDs and are stored as
+0600 files in a 0700 `volume-profiles` directory under `XDG_CONFIG_HOME` or
+`~/.config/dual-jbl-sound`. Legacy `config.json` is untouched. Pair application
+holds the route lock, validates both values, and attempts to restore attempted
+outputs if B fails; the two `pactl` changes are not atomic.
 
 The session record lives under `$XDG_RUNTIME_DIR/dual-jbl-sound/`, requires a
 user-owned 0700 directory and 0600 record/lock files, uses a non-blocking

@@ -504,18 +504,22 @@ maximum reads were 15.468/14.718 ms; maximum writes were 109.672/104.114 ms;
 capacity waits were zero in both runs. These are pipeline observations, not
 acoustic measurements.
 
-Both monitor pairs had zero 10 ms digital gaps in active/steady windows. Active
-capture spans were 59,050/59,170 ms for A and 59,090/59,130 ms for B, so capture
-startup/drain differences remain explicit. RMS values were A: 1,273.51/1,270.51
-and B: 1,269.02/1,275.48 for the two destinations; all channel differences
-were below 0.6%. Cross-frequency leakage rounded to 0.0000 in 1-second windows.
-All 11 markers were detected on both destinations, with 0 ms relative drift at
-10 ms resolution. This demonstrates virtual stereo duplication, not acoustic
-synchronization, Bluetooth/radio behavior, or a production winner. Default,
-STOPPED state, exact null sinks, private modules, and temporary files were
-cleaned. An initial loopback preflight failed safely because ownership parsing
-omitted `pulse.module.id`; no audio started, and the corrected run verified
-ownership by that property plus source/sink indices.
+Both monitor pairs had zero 10 ms digital gaps in the captured active/steady
+windows. Active capture spans were 59,050/59,170 ms for combine and
+59,090/59,130 ms for loopbacks, so capture startup/drain differences remain
+explicit. RMS L/R medians by destination were combine A 1,273.51/1,270.51,
+combine B 1,276.83/1,275.97, loopback A 1,269.02/1,275.48, and loopback B
+1,272.63/1,269.62; same-destination channel differences were below 0.6%.
+Cross-frequency leakage rounded to 0.0000 in 1-second windows. All 11 markers
+were detected on both destinations, with 0 ms drift relative to the first
+marker at 10 ms resolution. This demonstrates virtual stereo duplication, not
+acoustic synchronization, Bluetooth/radio behavior, or a production winner.
+Default, STOPPED state, exact null sinks, private modules, and temporary files
+were cleaned. An initial loopback preflight failed safely because ownership
+parsing omitted `pulse.module.id`; no audio started, and the corrected run
+verified ownership by that property plus source/sink indices. The next
+candidate is an opt-in experimental backend only; the production default must
+not change without further evidence.
 
 ## DJ-F02-001 route volume scope
 

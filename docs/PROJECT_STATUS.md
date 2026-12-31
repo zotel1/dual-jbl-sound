@@ -298,17 +298,21 @@ input/output bytes; wall times were 61.174/61.124 s. Post-start waits were
 was 56,448/0 and 54,684/0 bytes, producer max read 15.468/14.718 ms, maximum
 write 109.672/104.114 ms, and capacity waits zero in both.
 
-Both monitor pairs had zero 10 ms digital gaps in active/steady windows. Active
-capture spans were 59,050/59,170 ms for combine and 59,090/59,130 ms for
-loopbacks, so startup/drain differences remain explicit. RMS values were
-combine 1,273.51/1,270.51 and loopbacks 1,269.02/1,275.48; channel differences
-were below 0.6%. All 11 markers were detected on both destinations and relative
-drift was 0 ms at 10 ms resolution. This is virtual stereo duplication only,
-not acoustic synchronization or Bluetooth/radio evidence, and no production
-winner is selected. Default, STOPPED state, null sinks, modules, and temporary
-files were cleaned. An initial loopback preflight failed safely due to missing
-`pulse.module.id` ownership parsing; no audio started, and the corrected run
-verified module ownership with that property and source/sink indices.
+Both monitor pairs had zero 10 ms digital gaps in the captured active/steady
+windows. Active capture spans were 59,050/59,170 ms for combine and
+59,090/59,130 ms for loopbacks, so startup/drain differences remain explicit.
+RMS L/R medians by destination were combine A 1,273.51/1,270.51, combine B
+1,276.83/1,275.97, loopback A 1,269.02/1,275.48, and loopback B
+1,272.63/1,269.62; same-destination channel differences were below 0.6%.
+All 11 markers were detected on both destinations and drift was 0 ms relative
+to the first marker at 10 ms resolution. This is virtual stereo duplication
+only, not acoustic synchronization or Bluetooth/radio evidence, and no
+production winner is selected. Default, STOPPED state, null sinks, modules,
+and temporary files were cleaned. An initial loopback preflight failed safely
+due to missing `pulse.module.id` ownership parsing; no audio started, and the
+corrected run verified module ownership with that property and source/sink
+indices. The next candidate is an opt-in experimental backend only; the
+production default must not change without further evidence.
 
 ## Verified repository state
 

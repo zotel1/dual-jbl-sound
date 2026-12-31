@@ -43,6 +43,7 @@ class FakeBridge:
     pcm: bytearray = field(default_factory=bytearray)
     fail_health_after: int | None = None
     health_calls: int = 0
+    read_size: int = 65536
 
     def start(self, target: BridgeTarget, stream_name: str) -> None:
         """Record the exact target before accepting PCM."""
@@ -53,7 +54,7 @@ class FakeBridge:
     def write_from(self, source) -> None:
         """Consume all source frames without persisting them outside the fake."""
         while True:
-            chunk = source.read(65536)
+            chunk = source.read(self.read_size)
             if not chunk:
                 return
             self.pcm.extend(chunk)

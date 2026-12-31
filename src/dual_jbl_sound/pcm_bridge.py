@@ -136,8 +136,7 @@ class OwnedPcmBridge:
         self._stream_serial: int | None = None
         self._io_timeout = stop_timeout
         self._health_interval = health_interval
-        self._last_health = 0.0
-        self._bytes_since_health = 0
+        self._last_health, self._bytes_since_health = 0.0, 0
 
     def start(self, target: BridgeTarget, stream_name: str) -> None:
         """Start and link one owned stream, refusing missing or ambiguous targets."""
@@ -234,8 +233,7 @@ class OwnedPcmBridge:
         self._process = None
         self._links = ()
         self._target = None
-        self._stream_name = None
-        self._stream_serial = None
+        self._stream_name, self._stream_serial = None, None
         if cleanup_error is not None:
             raise PcmBridgeError("PCM bridge cleanup failed safely.") from cleanup_error
 
@@ -258,15 +256,19 @@ class OwnedPcmBridge:
 
     def _write_ready(self, data: bytes) -> None:
         """Write one complete bounded chunk after waiting for consumer capacity."""
-        self._revalidate_if_due()
         try:
             descriptor = self._process.stdin.fileno()
         except (AttributeError, OSError, ValueError):
             descriptor = None
         if descriptor is None:
-            self._process.stdin.write(data)
-            self._process.stdin.flush()
-            self._bytes_since_health += len(data)
+            offset = 0
+            while offset < len(data):
+                self._revalidate_if_due()
+                part = data[offset : offset + self._BATCH_BYTES]
+                self._process.stdin.write(part)
+                self._process.stdin.flush()
+                offset += len(part)
+                self._bytes_since_health += len(part)
             return
         offset = 0
         deadline = time.monotonic() + self._io_timeout
@@ -303,11 +305,12 @@ class OwnedPcmBridge:
         )
         if set(snapshot.links) != set(self._links):
             raise PcmBridgeError("PCM bridge links changed during streaming.")
-        self._last_health = time.monotonic()
-        self._bytes_since_health = 0
+        self._last_health, self._bytes_since_health = time.monotonic(), 0
 
     def _revalidate_if_due(self) -> None:
         """Refresh ownership before a write when time or bytes exceed the bound."""
+        if self._process is None or self._process.poll() is not None:
+            raise PcmBridgeError("PCM consumer is no longer active.")
         if (
             self._last_health <= 0
             or time.monotonic() - self._last_health >= self._health_interval

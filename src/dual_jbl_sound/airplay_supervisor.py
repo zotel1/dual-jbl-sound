@@ -108,14 +108,18 @@ class _ReceiverPcmSource:
 
     def read(self, size: int = 65536) -> bytes:
         """Return PCM bytes, waiting without an idle timeout until cancellation or EOF."""
+        if type(size) is not int or size <= 0:
+            raise AirPlaySupervisorError("Receiver PCM read size is invalid.")
         self._drain_stderr()
         if self._cancelled():
             raise AirPlaySupervisorError("AirPlay receiver was cancelled.")
         buffer = bytearray()
+        capacity = min(size, self._batch_bytes)
         if self._prefix:
-            buffer.extend(self._prefix[:size])
-            self._prefix = self._prefix[size:]
-            if self._prefix or len(buffer) >= size:
+            buffer.extend(self._prefix[:capacity])
+            self._prefix = self._prefix[capacity:]
+            if self._prefix or len(buffer) >= capacity:
+                self._check_health_if_due(force=True)
                 return bytes(buffer)
         descriptor = self._descriptor(self._process.stdout)
         deadline = time.monotonic() + self._batch_interval
@@ -123,7 +127,11 @@ class _ReceiverPcmSource:
             self._drain_stderr()
             if self._cancelled():
                 raise AirPlaySupervisorError("AirPlay receiver was cancelled.")
-            ready, _, _ = select.select([descriptor], [], [], self._poll_interval)
+            remaining = deadline - time.monotonic()
+            timeout = self._poll_interval if not buffer else min(
+                self._poll_interval, max(0, remaining)
+            )
+            ready, _, _ = select.select([descriptor], [], [], timeout)
             if not ready:
                 self._check_health_if_due()
                 if self._process.poll() is not None:
@@ -132,7 +140,8 @@ class _ReceiverPcmSource:
                 if buffer and time.monotonic() >= deadline:
                     return bytes(buffer)
                 continue
-            data = os.read(descriptor, min(size - len(buffer), self._batch_bytes - len(buffer)))
+            read_size = min(capacity - len(buffer), self._batch_bytes - len(buffer))
+            data = os.read(descriptor, read_size)
             if data:
                 buffer.extend(data)
                 if len(buffer) >= self._batch_bytes or time.monotonic() >= deadline:

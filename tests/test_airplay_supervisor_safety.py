@@ -196,6 +196,27 @@ def test_supervisor_batches_paced_pcm_without_per_chunk_health_scans(tmp_path: P
     assert bridge.health_calls < len(chunks)
 
 
+def test_supervisor_splits_large_initial_pcm_prefix_safely(tmp_path: Path):
+    """Handle an initial PCM prefix larger than one batch and small reads."""
+    payload = b"\x00\x01\x02\x03" * (32 * 1024 // 4)
+    factory = ReceiverFactory(payload=payload, exit_after_poll=64)
+    bridge = FakeBridge(read_size=4096)
+    supervisor = AirPlayReceiverSupervisor(
+        _config(),
+        Gate(True),
+        PrivateReceiverConfig(tmp_path / "airplay"),
+        factory,
+        lambda: BridgeTarget("route-handle", "dual_sink", "lr"),
+        lambda: bridge,
+        lambda _: True,
+        poll_interval=0.001,
+    )
+
+    supervisor.run()
+
+    assert bytes(bridge.pcm) == payload
+
+
 def test_supervisor_aborts_when_bridge_route_disappears_during_idle(tmp_path: Path):
     """Recheck the owned bridge while receiver stdout is paused."""
     factory = ReceiverFactory(payload=b"\x00\x01\x02\x03")

@@ -295,6 +295,10 @@ class OwnedPcmBridge:
         if set(snapshot.links) != set(self._links):
             raise PcmBridgeError("PCM bridge links changed during streaming.")
 
+    def check_health(self) -> None:
+        """Revalidate the active bridge for an external supervisor wait loop."""
+        self._revalidate_graph()
+
     def _wait_for_stream(self, target: BridgeTarget, stream_name: str) -> BridgeGraphSnapshot:
         """Poll for one exact stream without waiting indefinitely."""
         for attempt in range(self._poll_attempts):

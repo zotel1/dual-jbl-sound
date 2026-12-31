@@ -3,26 +3,19 @@
 from __future__ import annotations
 
 import os
+import secrets
 import select
-import stat
 import subprocess
-import tempfile
-import time
 from collections.abc import Callable
-from contextlib import contextmanager
-from pathlib import Path
 from typing import BinaryIO, Protocol
 
 from dual_jbl_sound.airplay_config import (
     AirPlayReceiverConfig,
     build_shairport_argv,
-    render_shairport_config,
 )
+from dual_jbl_sound.airplay_config_store import PrivateReceiverConfig
+from dual_jbl_sound.airplay_supervisor_types import AirPlaySupervisorError
 from dual_jbl_sound.pcm_bridge import BridgeTarget, OwnedPcmBridge, PcmBridgeError
-
-
-class AirPlaySupervisorError(RuntimeError):
-    """Represent a safe receiver supervisor or containment failure."""
 
 
 class AirPlayContainmentGate(Protocol):
@@ -58,124 +51,6 @@ class ReceiverProcessFactory(Protocol):
         """Start the fixed receiver argv without a shell."""
 
 
-class PrivateReceiverConfig:
-    """Materialize one receiver config under a private runtime directory."""
-
-    _DIR_MODE = 0o700
-    _FILE_MODE = 0o600
-    _MAX_BYTES = 16 * 1024
-
-    def __init__(self, base_dir: Path | None = None) -> None:
-        """Use an injected directory or a validated XDG runtime subdirectory."""
-        if base_dir is None:
-            runtime = os.environ.get("XDG_RUNTIME_DIR")
-            if not runtime:
-                raise AirPlaySupervisorError("XDG_RUNTIME_DIR is required for receiver state.")
-            root = Path(runtime)
-            self._validate_directory(root, self._DIR_MODE, "runtime directory")
-            base_dir = root / "dual-jbl-sound" / "airplay"
-        self._base_dir = base_dir
-
-    @property
-    def base_dir(self) -> Path:
-        """Return the private directory without reading its contents."""
-        return self._base_dir
-
-    @contextmanager
-    def materialize(self, config: AirPlayReceiverConfig):
-        """Write one private config atomically and remove it after the run."""
-        self._ensure_directory()
-        path = self._base_dir / "receiver.conf"
-        self._reject_unsafe_path(path)
-        payload = render_shairport_config(config).encode("utf-8")
-        if len(payload) > self._MAX_BYTES:
-            raise AirPlaySupervisorError("Receiver configuration is too large.")
-        temporary: Path | None = None
-        try:
-            fd, raw_path = tempfile.mkstemp(prefix=".receiver-", dir=self._base_dir)
-            temporary = Path(raw_path)
-            os.fchmod(fd, self._FILE_MODE)
-            with os.fdopen(fd, "wb") as stream:
-                stream.write(payload)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temporary, path)
-            temporary = None
-            yield path
-        except OSError as error:
-            raise AirPlaySupervisorError(
-                "Could not create private receiver configuration."
-            ) from error
-        finally:
-            if temporary is not None:
-                self._remove_regular(temporary)
-            self._remove_regular(path)
-
-    def _ensure_directory(self) -> None:
-        """Create and validate only the private receiver directory chain."""
-        parent = self._base_dir.parent
-        self._ensure_parent(parent)
-        self._ensure_one_directory(self._base_dir)
-
-    def _ensure_parent(self, path: Path) -> None:
-        """Create one private parent while rejecting symlinks and unsafe owners."""
-        if path.exists() or path.is_symlink():
-            self._validate_directory(path, self._DIR_MODE, "receiver parent")
-            return
-        self._ensure_parent(path.parent)
-        path.mkdir(mode=self._DIR_MODE)
-        self._validate_directory(path, self._DIR_MODE, "receiver parent")
-
-    def _ensure_one_directory(self, path: Path) -> None:
-        """Create or validate one exact private directory."""
-        if path.is_symlink():
-            raise AirPlaySupervisorError("Receiver state directory must not be a symlink.")
-        if not path.exists():
-            path.mkdir(mode=self._DIR_MODE)
-        self._validate_directory(path, self._DIR_MODE, "receiver state directory")
-
-    @staticmethod
-    def _validate_directory(path: Path, mode: int, label: str) -> None:
-        """Require one existing regular directory owned by this user."""
-        try:
-            info = path.lstat()
-        except OSError as error:
-            raise AirPlaySupervisorError(f"Unsafe {label}.") from error
-        if (
-            not stat.S_ISDIR(info.st_mode)
-            or info.st_uid != os.getuid()
-            or stat.S_IMODE(info.st_mode) != mode
-        ):
-            raise AirPlaySupervisorError(f"Unsafe {label}.")
-
-    @staticmethod
-    def _reject_unsafe_path(path: Path) -> None:
-        """Reject a symlink or special existing receiver config path."""
-        if not path.exists() and not path.is_symlink():
-            return
-        try:
-            info = path.lstat()
-        except OSError as error:
-            raise AirPlaySupervisorError("Receiver configuration path is unsafe.") from error
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
-            raise AirPlaySupervisorError("Receiver configuration path is unsafe.")
-
-    @staticmethod
-    def _remove_regular(path: Path) -> None:
-        """Remove only an owned regular file or leave an absent path alone."""
-        try:
-            info = path.lstat()
-        except FileNotFoundError:
-            return
-        except OSError:
-            return
-        if stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid():
-            try:
-                path.unlink()
-            except OSError:
-                pass
-
-
 class SubprocessReceiverFactory:
     """Start Shairport Sync with private stdout/stderr pipes and no shell."""
 
@@ -193,9 +68,16 @@ class SubprocessReceiverFactory:
             shell=False,
             bufsize=0,
         )
-        for stream in (process.stdout, process.stderr):
-            if stream is not None:
-                os.set_blocking(stream.fileno(), False)
+        try:
+            for stream in (process.stdout, process.stderr):
+                if stream is not None:
+                    os.set_blocking(stream.fileno(), False)
+        except (OSError, ValueError) as error:
+            _terminate_process(process, 1.0)
+            _close_process_pipes(process)
+            raise AirPlaySupervisorError(
+                "Receiver pipes could not be configured safely."
+            ) from error
         return process
 
 
@@ -207,6 +89,7 @@ class _ReceiverPcmSource:
         process: ReceiverProcess,
         prefix: bytes,
         cancelled: Callable[[], bool],
+        health_check: Callable[[], None],
         drain_stderr: Callable[[], None],
         poll_interval: float,
     ) -> None:
@@ -214,11 +97,16 @@ class _ReceiverPcmSource:
         self._process = process
         self._prefix = prefix
         self._cancelled = cancelled
+        self._health_check = health_check
         self._drain_stderr = drain_stderr
         self._poll_interval = poll_interval
 
     def read(self, size: int = 65536) -> bytes:
         """Return PCM bytes, waiting without an idle timeout until cancellation or EOF."""
+        self._drain_stderr()
+        if self._cancelled():
+            raise AirPlaySupervisorError("AirPlay receiver was cancelled.")
+        self._health_check()
         if self._prefix:
             chunk, self._prefix = self._prefix[:size], self._prefix[size:]
             return chunk
@@ -227,6 +115,7 @@ class _ReceiverPcmSource:
             self._drain_stderr()
             if self._cancelled():
                 raise AirPlaySupervisorError("AirPlay receiver was cancelled.")
+            self._health_check()
             ready, _, _ = select.select([descriptor], [], [], self._poll_interval)
             if not ready:
                 if self._process.poll() is not None:
@@ -260,7 +149,7 @@ class AirPlayReceiverSupervisor:
         receiver_factory: ReceiverProcessFactory,
         target_provider: Callable[[], BridgeTarget],
         bridge_factory: Callable[[], OwnedPcmBridge],
-        sleeper: Callable[[float], None] = time.sleep,
+        route_validator: Callable[[BridgeTarget], bool],
         poll_interval: float = 0.05,
         stop_timeout: float = 1.0,
     ) -> None:
@@ -273,28 +162,30 @@ class AirPlayReceiverSupervisor:
         self._receiver_factory = receiver_factory
         self._target_provider = target_provider
         self._bridge_factory = bridge_factory
-        self._sleeper = sleeper
+        self._route_validator = route_validator
         self._poll_interval = poll_interval
         self._stop_timeout = stop_timeout
-        self._stderr = bytearray()
+        self._stderr_bytes_seen = 0
 
     def run(self, cancelled: Callable[[], bool] = lambda: False) -> None:
         """Launch only after containment is verified and stream owned PCM to the route."""
         if not self._containment.verified():
             raise AirPlaySupervisorError("AirPlay launch requires verified network containment.")
         target = self._target_provider()
+        self._check_health(target, None)
         process: ReceiverProcess | None = None
         bridge: OwnedPcmBridge | None = None
-        try:
-            with self._config_store.materialize(self._config) as config_path:
+        with self._config_store.materialize(self._config) as config_path:
+            try:
                 process = self._receiver_factory(build_shairport_argv(str(config_path)))
-                prefix = self._wait_for_pcm(process, cancelled)
+                prefix = self._wait_for_pcm(process, cancelled, target)
                 bridge = self._bridge_factory()
-                bridge.start(target, f"dual_jbl_sound_airplay_{os.getpid():x}")
+                bridge.start(target, f"dual_jbl_sound_airplay_{secrets.token_hex(8)}")
                 source = _ReceiverPcmSource(
                     process,
                     prefix,
                     cancelled,
+                    lambda: self._check_health(target, bridge),
                     lambda: self._drain_stderr(process),
                     self._poll_interval,
                 )
@@ -302,24 +193,24 @@ class AirPlayReceiverSupervisor:
                 self._drain_stderr(process)
                 if process.poll() not in {0, None}:
                     raise AirPlaySupervisorError("AirPlay receiver exited unsuccessfully.")
-        except (OSError, PcmBridgeError) as error:
-            raise AirPlaySupervisorError("AirPlay receiver stopped safely.") from error
-        finally:
-            if bridge is not None:
-                try:
-                    bridge.stop()
-                except PcmBridgeError:
-                    pass
-            if process is not None:
-                self._stop_process(process)
+            except (OSError, PcmBridgeError) as error:
+                raise AirPlaySupervisorError("AirPlay receiver stopped safely.") from error
+            finally:
+                self._cleanup(bridge, process)
 
-    def _wait_for_pcm(self, process: ReceiverProcess, cancelled: Callable[[], bool]) -> bytes:
+    def _wait_for_pcm(
+        self,
+        process: ReceiverProcess,
+        cancelled: Callable[[], bool],
+        target: BridgeTarget,
+    ) -> bytes:
         """Wait for initial PCM without starting PipeWire or imposing an idle timeout."""
         descriptor = _ReceiverPcmSource._descriptor(process.stdout)
         while True:
             self._drain_stderr(process)
             if cancelled():
                 raise AirPlaySupervisorError("AirPlay receiver was cancelled.")
+            self._check_health(target, None)
             if process.poll() is not None:
                 raise AirPlaySupervisorError("AirPlay receiver exited before PCM output.")
             ready, _, _ = select.select([descriptor], [], [], self._poll_interval)
@@ -332,24 +223,61 @@ class AirPlayReceiverSupervisor:
     def _drain_stderr(self, process: ReceiverProcess) -> None:
         """Drain bounded receiver diagnostics without returning raw output."""
         descriptor = _ReceiverPcmSource._descriptor(process.stderr)
+        drained = 0
         try:
-            while len(self._stderr) < 8192:
-                chunk = os.read(descriptor, min(1024, 8192 - len(self._stderr)))
+            while drained < 8192:
+                chunk = os.read(descriptor, min(1024, 8192 - drained))
                 if not chunk:
                     return
-                self._stderr.extend(chunk)
+                drained += len(chunk)
+                self._stderr_bytes_seen += len(chunk)
         except (BlockingIOError, OSError):
             return
 
-    def _stop_process(self, process: ReceiverProcess) -> None:
-        """Terminate only the owned receiver and force it after a bounded wait."""
-        try:
-            if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=self._stop_timeout)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait(timeout=self._stop_timeout)
-        except (OSError, subprocess.TimeoutExpired):
-            return
+    def _check_health(self, target: BridgeTarget, bridge: OwnedPcmBridge | None) -> None:
+        """Recheck gate, route identity, and bridge graph during receiver pauses."""
+        if not self._containment.verified() or not self._route_validator(target):
+            raise AirPlaySupervisorError("AirPlay containment or route ownership changed.")
+        if bridge is not None:
+            try:
+                bridge.check_health()
+            except PcmBridgeError as error:
+                raise AirPlaySupervisorError("Owned PCM route is no longer healthy.") from error
+
+    def _cleanup(self, bridge: OwnedPcmBridge | None, process: ReceiverProcess | None) -> None:
+        """Stop bridge then receiver, close pipes, and propagate cleanup failure."""
+        failure: Exception | None = None
+        if bridge is not None:
+            try:
+                bridge.stop()
+            except Exception as error:
+                failure = error
+        if process is not None:
+            try:
+                _terminate_process(process, self._stop_timeout)
+            except Exception as error:
+                failure = failure or error
+            try:
+                _close_process_pipes(process)
+            except (OSError, ValueError) as error:
+                failure = failure or error
+        if failure is not None:
+            raise AirPlaySupervisorError("AirPlay receiver cleanup failed safely.") from failure
+
+
+def _terminate_process(process: ReceiverProcess, timeout: float) -> None:
+    """Terminate, reap, and force-kill one owned process within a bounded timeout."""
+    if process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=timeout)
+
+
+def _close_process_pipes(process: ReceiverProcess) -> None:
+    """Close only the owned receiver stdout and stderr pipes."""
+    process.stdout.close()
+    process.stderr.close()

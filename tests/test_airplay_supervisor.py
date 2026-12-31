@@ -2,134 +2,20 @@
 
 from __future__ import annotations
 
-import os
-from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
 
-from dual_jbl_sound.airplay_config import AirPlayReceiverConfig
-from dual_jbl_sound.airplay_supervisor import (
-    AirPlayReceiverSupervisor,
-    AirPlaySupervisorError,
-    PrivateReceiverConfig,
-)
+from dual_jbl_sound.airplay_supervisor import AirPlayReceiverSupervisor, AirPlaySupervisorError
 from dual_jbl_sound.pcm_bridge import BridgeTarget, PcmBridgeError
-
-
-def _config() -> AirPlayReceiverConfig:
-    """Build one safe test receiver configuration."""
-    return AirPlayReceiverConfig("Dual JBL AirPlay", "wlan0", "SafePassw0rd!")
-
-
-@dataclass
-class Gate:
-    """Provide an explicit fake containment decision."""
-
-    allowed: bool
-
-    def verified(self) -> bool:
-        """Return the configured fake decision."""
-        return self.allowed
-
-
-@dataclass
-class FakeBridge:
-    """Record bridge lifecycle and consume the supplied PCM source."""
-
-    started: bool = False
-    stopped: bool = False
-    target: BridgeTarget | None = None
-    stream_name: str | None = None
-    pcm: bytearray = field(default_factory=bytearray)
-
-    def start(self, target: BridgeTarget, stream_name: str) -> None:
-        """Record the exact target before accepting PCM."""
-        self.started = True
-        self.target = target
-        self.stream_name = stream_name
-
-    def write_from(self, source) -> None:
-        """Consume all source frames without persisting them outside the fake."""
-        while True:
-            chunk = source.read(64)
-            if not chunk:
-                return
-            self.pcm.extend(chunk)
-
-    def stop(self) -> None:
-        """Record deterministic cleanup."""
-        self.stopped = True
-
-
-@dataclass
-class FakeReceiver:
-    """Expose pipe-backed receiver output and a controllable process state."""
-
-    stdout: object
-    stderr: object
-    returncode: int | None = None
-    terminated: bool = False
-
-    def poll(self) -> int | None:
-        """Return the current fake exit status."""
-        return self.returncode
-
-    def wait(self, timeout: float | None = None) -> int:
-        """Return the fake status after bounded waiting."""
-        del timeout
-        self.returncode = 0 if self.returncode is None else self.returncode
-        return self.returncode
-
-    def terminate(self) -> None:
-        """Mark the owned receiver as terminated."""
-        self.terminated = True
-        self.returncode = 0
-
-    def kill(self) -> None:
-        """Mark the owned receiver as force-terminated."""
-        self.terminated = True
-        self.returncode = -9
-
-
-@dataclass
-class ReceiverFactory:
-    """Create one pipe-backed fake receiver and record its argv."""
-
-    payload: bytes = b"\x00\x01\x02\x03"
-    calls: list[tuple[str, ...]] = field(default_factory=list)
-    process: FakeReceiver | None = None
-
-    def __call__(self, args: tuple[str, ...]) -> FakeReceiver:
-        """Return a receiver whose stdout contains one finite PCM stream."""
-        self.calls.append(args)
-        stdout_read, stdout_write = os.pipe()
-        stderr_read, stderr_write = os.pipe()
-        os.write(stdout_write, self.payload)
-        os.close(stdout_write)
-        os.close(stderr_write)
-        stdout = os.fdopen(stdout_read, "rb", buffering=0)
-        stderr = os.fdopen(stderr_read, "rb", buffering=0)
-        os.set_blocking(stderr.fileno(), False)
-        self.process = FakeReceiver(stdout, stderr)
-        return self.process
-
-
-def _supervisor(tmp_path: Path, gate: bool = True):
-    """Build a supervisor with deterministic fake route and processes."""
-    factory = ReceiverFactory()
-    bridge = FakeBridge()
-    target = BridgeTarget("route-handle", "dual_sink", "lr")
-    supervisor = AirPlayReceiverSupervisor(
-        _config(),
-        Gate(gate),
-        PrivateReceiverConfig(tmp_path / "airplay"),
-        factory,
-        lambda: target,
-        lambda: bridge,
-        poll_interval=0.001,
-    )
-    return supervisor, factory, bridge, target
+from tests.airplay_supervisor_support import (
+    FakeBridge,
+    Gate,
+    PrivateReceiverConfig,
+    ReceiverFactory,
+    _config,
+    _supervisor,
+)
 
 
 def test_supervisor_streams_after_initial_pcm_and_cleans_private_config(tmp_path: Path):
@@ -171,6 +57,7 @@ def test_supervisor_cancellation_before_pcm_does_not_start_bridge(tmp_path: Path
         factory,
         lambda: BridgeTarget("route-handle", "dual_sink", "lr"),
         lambda: bridge,
+        lambda _: True,
         poll_interval=0.001,
     )
 
@@ -201,6 +88,7 @@ def test_supervisor_does_not_stop_existing_route_on_bridge_failure(tmp_path: Pat
         factory,
         lambda: BridgeTarget("route-handle", "dual_sink", "lr"),
         lambda: bridge,
+        lambda _: True,
         poll_interval=0.001,
     )
 
@@ -212,8 +100,8 @@ def test_supervisor_does_not_stop_existing_route_on_bridge_failure(tmp_path: Pat
     assert factory.process is not None and factory.process.terminated is True
 
 
-def test_supervisor_rejects_unsafe_private_config_path(tmp_path: Path):
-    """Reject a receiver config symlink instead of replacing its target."""
+def test_supervisor_preserves_preexisting_config_path(tmp_path: Path):
+    """Use a unique run directory instead of replacing a pre-existing file."""
     base = tmp_path / "airplay"
     base.mkdir(mode=0o700)
     target = tmp_path / "outside"
@@ -221,8 +109,8 @@ def test_supervisor_rejects_unsafe_private_config_path(tmp_path: Path):
     (base / "receiver.conf").symlink_to(target)
     store = PrivateReceiverConfig(base)
 
-    with pytest.raises(AirPlaySupervisorError, match="unsafe"):
-        with store.materialize(_config()):
-            pass
+    with store.materialize(_config()) as path:
+        assert path.parent != base
 
     assert target.read_text() == "sentinel"
+    assert (base / "receiver.conf").is_symlink()

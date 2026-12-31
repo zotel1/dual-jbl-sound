@@ -18,7 +18,10 @@ from dual_jbl_sound.airplay_config import (
 from dual_jbl_sound.airplay_config_store import PrivateReceiverConfig
 from dual_jbl_sound.airplay_pcm_prefetch import PcmPrefetchError, PcmPrefetchSource
 from dual_jbl_sound.airplay_pcm_source import ReceiverPcmSource
-from dual_jbl_sound.airplay_supervisor_types import AirPlaySupervisorError
+from dual_jbl_sound.airplay_supervisor_types import (
+    AirPlaySupervisorCancelled,
+    AirPlaySupervisorError,
+)
 from dual_jbl_sound.pcm_bridge import BridgeTarget, OwnedPcmBridge, PcmBridgeError
 from dual_jbl_sound.pcm_diagnostics import PcmStreamDiagnostics
 
@@ -185,7 +188,7 @@ class AirPlayReceiverSupervisor:
         while True:
             self._drain_stderr(process)
             if cancelled():
-                raise AirPlaySupervisorError("AirPlay receiver was cancelled.")
+                raise AirPlaySupervisorCancelled("AirPlay receiver was cancelled.")
             self._check_health(target, None)
             if process.poll() is not None:
                 raise AirPlaySupervisorError("AirPlay receiver exited before PCM output.")
@@ -221,7 +224,7 @@ class AirPlayReceiverSupervisor:
         while True:
             self._drain_stderr(process)
             if cancelled():
-                raise AirPlaySupervisorError("AirPlay receiver was cancelled.")
+                raise AirPlaySupervisorCancelled("AirPlay receiver was cancelled.")
             self._check_health(target, None)
             exit_code = process.poll()
             if exit_code is not None:

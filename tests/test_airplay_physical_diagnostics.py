@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from dual_jbl_sound.airplay_supervisor_types import AirPlaySupervisorError
+from dual_jbl_sound.airplay_supervisor_types import AirPlaySupervisorCancelled
 from dual_jbl_sound.domain import AudioOutput, RouteHandle, RouteMode
 from dual_jbl_sound.pcm_bridge import BridgeTarget
 from dual_jbl_sound.pcm_diagnostics import PcmDiagnosticsSnapshot
@@ -66,7 +66,24 @@ class FakeSupervisor:
         """Wait for cancellation without spawning a receiver or writing audio."""
         while not cancelled():
             time.sleep(0.001)
-        raise AirPlaySupervisorError("cancelled")
+        raise AirPlaySupervisorCancelled("cancelled")
+
+
+class InstantSupervisor:
+    """Exit without PCM to exercise the no-audio report path."""
+
+    def run(self, cancelled=lambda: False) -> None:
+        """Return immediately without producing or consuming audio."""
+        del cancelled
+
+
+class FailingSupervisor:
+    """Raise an unexpected failure to verify it is not classified as cancellation."""
+
+    def run(self, cancelled=lambda: False) -> None:
+        """Raise one generic failure without spawning a receiver."""
+        del cancelled
+        raise RuntimeError("unexpected supervisor failure")
 
 
 class TargetCheckingSupervisor(FakeSupervisor):
@@ -109,6 +126,20 @@ def test_dry_run_is_the_only_cli_entrypoint_without_injected_dependencies(capsys
     """Refuse live CLI execution rather than offering a containment bypass."""
     assert main(["--left", "Left headset", "--right", "Right headset", "--dry-run"]) == 0
     assert "no receiver or audio started" in capsys.readouterr().out
+
+
+def test_dry_run_validates_parameters_without_inspecting_devices(capsys):
+    """Validate the protocol while keeping dry-run independent of hardware."""
+    assert main(["--left", "A", "--right", "B", "--dry-run"]) == 0
+    output = capsys.readouterr().out
+    assert "parameters validated; devices not inspected" in output
+
+
+def test_dry_run_rejects_invalid_duration_before_any_device_access():
+    """Reject invalid dry-run parameters through the CLI parser."""
+    with pytest.raises(SystemExit) as error:
+        main(["--left", "A", "--right", "B", "--duration-seconds", "0", "--dry-run"])
+    assert error.value.code == 2
 
 
 def test_gate_failure_prevents_discovery_and_route_start():
@@ -196,3 +227,53 @@ def test_replaced_route_is_not_stopped_by_the_old_harness_owner():
         _runner(gate, manager, factory).run("Left headset", "Right headset", cancelled=lambda: True)
 
     assert manager.stops == 0
+
+
+def test_startup_timeout_reports_no_audio_and_cleans_owned_route():
+    """Bound the initial wait separately from the requested capture duration."""
+    gate = FakeGate()
+    manager = FakeRouteManager([])
+    runner = PhysicalDiagnosticRunner(
+        _outputs,
+        manager,
+        gate,
+        lambda *_: FakeSupervisor(),
+        lambda: "default",
+        lambda: None,
+        display_password=lambda _: None,
+        monitor_interval=2,
+        startup_timeout_seconds=1,
+    )
+    report = runner.run("Left headset", "Right headset", duration_seconds=60)
+    assert report.status == "no_audio"
+    assert manager.stops == 1
+
+
+def test_unexpected_supervisor_error_is_failed_not_cancelled():
+    """Do not hide a generic supervisor failure as a planned cancellation."""
+    gate = FakeGate()
+    manager = FakeRouteManager([])
+    report = _runner(gate, manager, lambda *_: FailingSupervisor()).run(
+        "Left headset", "Right headset", duration_seconds=1
+    )
+    assert report.status == "failed"
+    assert report.receiver_error == "RuntimeError"
+    assert manager.stops == 1
+
+
+def test_bridge_target_failure_still_cleans_the_started_route():
+    """Clean the exact started route even when target inspection fails immediately."""
+
+    class BrokenTargetManager(FakeRouteManager):
+        """Raise during the first target inspection after route creation."""
+
+        def bridge_target(self) -> BridgeTarget:
+            """Simulate a failed session target read."""
+            raise RuntimeError("target inspection failed")
+
+    manager = BrokenTargetManager([])
+    with pytest.raises(RuntimeError, match="target inspection"):
+        _runner(FakeGate(), manager, lambda *_: FakeSupervisor()).run(
+            "Left headset", "Right headset"
+        )
+    assert manager.stops == 1

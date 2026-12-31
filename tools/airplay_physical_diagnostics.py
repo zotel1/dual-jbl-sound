@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from dual_jbl_sound.airplay_supervisor import AirPlayContainmentGate
+from dual_jbl_sound.airplay_supervisor_types import AirPlaySupervisorCancelled
 from dual_jbl_sound.domain import AudioOutput, RouteMode
 from dual_jbl_sound.pcm_bridge import BridgeTarget
 from dual_jbl_sound.pcm_diagnostics import PcmDiagnosticsSnapshot, PcmStreamDiagnostics
@@ -128,60 +129,52 @@ class PhysicalDiagnosticRunner:
         default_before = self._read_default_sink()
         started = self._route_manager.start(mode, left_name, right_name)
         expected_started = BridgeTarget(started.handle.value, started.sink_name, mode.value)
-        target = self._route_manager.bridge_target()
-        if target != expected_started:
-            try:
-                self._route_manager.stop_owned(expected_started)
-            except Exception as error:
-                raise PhysicalDiagnosticError(
-                    "Started route ownership was ambiguous; external cleanup is required."
-                ) from error
-            raise PhysicalDiagnosticError(
-                "Started route ownership did not match the session target."
-            )
         diagnostics = PcmStreamDiagnostics(clock=self._clock)
+        target = expected_started
+        stop_event = threading.Event()
+        worker: threading.Thread | None = None
         try:
+            target = self._route_manager.bridge_target()
+            if target != expected_started:
+                raise PhysicalDiagnosticError(
+                    "Started route ownership did not match the session target."
+                )
             password = self._password_factory()
             if not isinstance(password, str) or not 12 <= len(password) <= 128:
                 raise PhysicalDiagnosticError("Generated diagnostic password is invalid.")
             self._display_password(password)
-        except Exception:
-            self._route_manager.stop_owned(target)
-            raise
-        stop_event = threading.Event()
-        samples: list[DiagnosticSample] = []
-        receiver_error: str | None = None
-        cancelled_by_user = False
-        supervisor_cancelled = False
-        worker: threading.Thread | None = None
-        worker_started = time.monotonic()
-        last_snapshot: PcmDiagnosticsSnapshot | None = None
+            samples: list[DiagnosticSample] = []
+            receiver_error: str | None = None
+            supervisor_cancelled = False
+            worker_started = time.monotonic()
+            last_snapshot: PcmDiagnosticsSnapshot | None = None
 
-        def target_provider() -> BridgeTarget:
-            """Revalidate the exact session target before each supervisor check."""
-            current = self._route_manager.bridge_target()
-            if current != target:
-                raise PhysicalDiagnosticError("Route session target changed during diagnostics.")
-            return current
+            def target_provider() -> BridgeTarget:
+                """Revalidate the exact session target before each supervisor check."""
+                current = self._route_manager.bridge_target()
+                if current != target:
+                    raise PhysicalDiagnosticError(
+                        "Route session target changed during diagnostics."
+                    )
+                return current
 
-        def add_sample() -> PcmDiagnosticsSnapshot:
-            """Append one bounded numeric sample and return its aggregate snapshot."""
-            nonlocal last_snapshot
-            snapshot = diagnostics.snapshot()
-            previous_input = last_snapshot.input_bytes if last_snapshot else 0
-            previous_output = last_snapshot.output_bytes if last_snapshot else 0
-            samples.append(
-                DiagnosticSample(
-                    time.monotonic() - worker_started,
-                    snapshot,
-                    snapshot.input_bytes - previous_input,
-                    snapshot.output_bytes - previous_output,
+            def add_sample() -> PcmDiagnosticsSnapshot:
+                """Append one bounded numeric sample and return its aggregate snapshot."""
+                nonlocal last_snapshot
+                snapshot = diagnostics.snapshot()
+                previous_input = last_snapshot.input_bytes if last_snapshot else 0
+                previous_output = last_snapshot.output_bytes if last_snapshot else 0
+                samples.append(
+                    DiagnosticSample(
+                        time.monotonic() - worker_started,
+                        snapshot,
+                        snapshot.input_bytes - previous_input,
+                        snapshot.output_bytes - previous_output,
+                    )
                 )
-            )
-            last_snapshot = snapshot
-            return snapshot
+                last_snapshot = snapshot
+                return snapshot
 
-        try:
             supervisor = self._supervisor_factory(
                 target_provider, diagnostics, latency_ms, password, self._gate
             )
@@ -191,22 +184,29 @@ class PhysicalDiagnosticRunner:
                 nonlocal receiver_error, supervisor_cancelled
                 try:
                     supervisor.run(lambda: stop_event.is_set() or cancelled())
+                except AirPlaySupervisorCancelled:
+                    supervisor_cancelled = True
                 except Exception as error:
                     receiver_error = type(error).__name__
-                    supervisor_cancelled = stop_event.is_set() or cancelled()
 
             worker = threading.Thread(target=run_supervisor, name="airplay-diagnostic")
             worker.start()
             capture_deadline: float | None = None
-            total_deadline = time.monotonic() + self._startup_timeout_seconds + duration_seconds
+            startup_deadline = worker_started + self._startup_timeout_seconds
+            hard_deadline = startup_deadline + duration_seconds
             while worker.is_alive() and not cancelled():
-                stop_event.wait(self._monitor_interval)
+                now = time.monotonic()
+                deadline = min(
+                    hard_deadline,
+                    capture_deadline if capture_deadline is not None else startup_deadline,
+                )
+                remaining = deadline - now
+                if remaining <= 0:
+                    break
+                stop_event.wait(min(self._monitor_interval, remaining))
                 snapshot = add_sample()
                 if snapshot.input_bytes > 0 and capture_deadline is None:
                     capture_deadline = time.monotonic() + duration_seconds
-                deadline = capture_deadline or total_deadline
-                if time.monotonic() >= deadline:
-                    break
             cancelled_by_user = cancelled()
             stop_event.set()
             worker.join(timeout=5.0)
@@ -218,7 +218,7 @@ class PhysicalDiagnosticRunner:
             if worker is not None and worker.is_alive():
                 worker.join(timeout=5.0)
             if worker is None or not worker.is_alive():
-                self._route_manager.stop_owned(target)
+                self._route_manager.stop_owned(expected_started)
             else:
                 raise PhysicalDiagnosticError(
                     "Supervisor did not stop; external process cleanup is required "
@@ -229,18 +229,18 @@ class PhysicalDiagnosticRunner:
             raise PhysicalDiagnosticError("Default sink changed during the owned diagnostic.")
         final_snapshot = last_snapshot or diagnostics.snapshot()
         status = (
-            "cancelled"
-            if cancelled_by_user or supervisor_cancelled
-            else "failed"
+            "failed"
             if receiver_error
+            else "cancelled"
+            if cancelled_by_user
+            else "no_audio"
+            if final_snapshot.input_bytes == 0
             else "completed"
         )
-        if final_snapshot.input_bytes == 0 and status == "completed":
-            status = "no_audio"
         return DiagnosticReport(
             tuple(samples),
             status,
-            None if status == "cancelled" else receiver_error,
+            receiver_error,
             final_snapshot.input_bytes > 0,
             True,
             True,
@@ -302,8 +302,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             "Live execution requires injected gate, route, supervisor, and "
             "default-reader dependencies."
         )
+    try:
+        mode = RouteMode(args.mode)
+        PhysicalDiagnosticRunner._validate_parameters(
+            args.left, args.right, mode, args.latency_ms, args.duration_seconds
+        )
+    except PhysicalDiagnosticError as error:
+        parser.error(str(error))
     print(
-        f"dry-run: exact A2DP names selected; latency={args.latency_ms}ms; "
+        f"dry-run: parameters validated; devices not inspected; latency={args.latency_ms}ms; "
         f"mode={args.mode}; nominal-duration={args.duration_seconds:g}s; "
         "no receiver or audio started"
     )

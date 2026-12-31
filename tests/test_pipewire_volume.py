@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from dual_jbl_sound.domain import RouteMode, RouteOutputRole, VolumePercent
+from dual_jbl_sound.domain import DelayMilliseconds, RouteMode, RouteOutputRole, VolumePercent
 from dual_jbl_sound.pipewire_adapter import PipeWireAudioAdapter
 from dual_jbl_sound.ports import AudioAdapterError
 from dual_jbl_sound.route_session import RouteSessionError, RouteSessionManager
@@ -225,3 +225,18 @@ def test_session_manager_sets_both_and_rolls_back_if_b_fails(tmp_path):
     with pytest.raises(RouteSessionError, match="restored"):
         manager.set_volumes(VolumePercent(20), VolumePercent(80))
     assert manager.get_volumes() == (VolumePercent(100), VolumePercent(100))
+
+
+def test_volume_operations_work_on_delayed_lr_route(tmp_path):
+    """Keep volume ownership and readback working when delays are configured."""
+    runner = VolumeRunner()
+    manager = RouteSessionManager(_adapter(runner), SessionStore(tmp_path))
+    manager.start(
+        RouteMode.LR,
+        "Speaker one",
+        "Speaker two",
+        (DelayMilliseconds(200), DelayMilliseconds(100)),
+    )
+
+    assert manager.set_volume(RouteOutputRole.A, VolumePercent(30)) == VolumePercent(30)
+    assert manager.get_volume(RouteOutputRole.A) == VolumePercent(30)

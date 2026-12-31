@@ -14,6 +14,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from dual_jbl_sound.domain import (
+    DelayMilliseconds,
+    RouteMode,
+    deserialize_route_delays,
+    normalize_route_delays,
+)
+from dual_jbl_sound.session_validation import safe_destination, safe_generated_name
+
 
 class SessionStoreError(RuntimeError):
     """Indicate invalid, inaccessible, or unsafe route session state."""
@@ -60,7 +68,6 @@ class SessionResource:
             raise SessionStoreError("Route session resource must be an object.")
         return cls(data.get("module_id"), data.get("module_name"), data.get("arguments"))
 
-
 @dataclass(frozen=True)
 class RouteSessionRecord:
     """Represent the minimal private state needed to recover one route."""
@@ -73,6 +80,7 @@ class RouteSessionRecord:
     schema_version: int = 1
     mode: str = "mono"
     resources: tuple[SessionResource, ...] = ()
+    delays: tuple[DelayMilliseconds, DelayMilliseconds] = (DelayMilliseconds(0),) * 2
 
     def __post_init__(self) -> None:
         """Validate state fields before they can be written or restored."""
@@ -83,10 +91,15 @@ class RouteSessionRecord:
             raise SessionStoreError("Route session schema or phase is invalid.")
         if not isinstance(self.mode, str) or self.mode not in {"mono", "lr"}:
             raise SessionStoreError("Route session mode is invalid.")
+        try:
+            delays = normalize_route_delays(self.delays, RouteMode(self.mode))
+        except (TypeError, ValueError) as error:
+            raise SessionStoreError("Route session delays are invalid.") from error
+        object.__setattr__(self, "delays", delays)
         object.__setattr__(self, "resources", tuple(self.resources))
         if any(not isinstance(resource, SessionResource) for resource in self.resources):
             raise SessionStoreError("Route session resources are invalid.")
-        if not _safe_generated_name(self.sink_name):
+        if not safe_generated_name(self.sink_name):
             raise SessionStoreError("Route session sink name is invalid.")
         expected_handle = (
             r"pending_[0-9a-f]{16}"
@@ -97,7 +110,7 @@ class RouteSessionRecord:
             raise SessionStoreError("Route session handle is invalid.")
         if (
             len(self.destinations) != 2
-            or any(not _safe_destination(item) for item in self.destinations)
+            or any(not safe_destination(item) for item in self.destinations)
             or len(set(self.destinations)) != 2
         ):
             raise SessionStoreError("Route session destinations are invalid.")
@@ -117,9 +130,7 @@ class RouteSessionRecord:
             if self.mode == "mono" or not self.resources:
                 raise SessionStoreError("Active route session requires owned resources.")
         if self.phase == "active" and self.mode == "lr":
-            if len(self.resources) != 3 or any(
-                resource.module_id is None for resource in self.resources
-            ):
+            if len(self.resources) != 3 or any(r.module_id is None for r in self.resources):
                 raise SessionStoreError("Active L/R route session requires three module resources.")
             if len({resource.module_id for resource in self.resources}) != 3:
                 raise SessionStoreError("Active L/R route session module IDs must be distinct.")
@@ -134,9 +145,9 @@ class RouteSessionRecord:
             "destinations": list(self.destinations),
             "module_id": self.module_id,
             "mode": self.mode,
+            "delays": [delay.value for delay in self.delays],
             "resources": [resource.to_dict() for resource in self.resources],
         }
-
     @classmethod
     def from_dict(cls, data: Any) -> RouteSessionRecord:
         """Parse and validate one untrusted JSON object."""
@@ -148,6 +159,12 @@ class RouteSessionRecord:
         raw_resources = data.get("resources", [])
         if not isinstance(raw_resources, list):
             raise SessionStoreError("Route session resources must be a list.")
+        try:
+            raw_delays = deserialize_route_delays(data.get("delays", [0, 0]))
+        except ValueError as error:
+            raise SessionStoreError(
+                "Route session delays must be a list of two integers."
+            ) from error
         return cls(
             schema_version=data.get("schema_version"),
             phase=data.get("phase"),
@@ -157,9 +174,8 @@ class RouteSessionRecord:
             module_id=data.get("module_id"),
             mode=data.get("mode", "mono"),
             resources=tuple(SessionResource.from_dict(item) for item in raw_resources),
+            delays=raw_delays,
         )
-
-
 class SessionStore:
     """Read and atomically update one private per-user route record."""
 
@@ -375,21 +391,3 @@ class SessionStore:
         if not stat.S_ISREG(info.st_mode):
             raise SessionStoreError("Route session path is not a user-owned regular file.")
         SessionStore._validate_stat(info, expected_mode)
-
-
-def _safe_generated_name(value: Any) -> bool:
-    """Validate the bounded adapter-owned sink namespace."""
-    return (
-        isinstance(value, str)
-        and len(value) <= 128
-        and re.fullmatch(r"dual_jbl_sound_[A-Za-z0-9._-]+", value) is not None
-    )
-
-
-def _safe_destination(value: Any) -> bool:
-    """Validate one non-virtual runtime identity for private state."""
-    return (
-        isinstance(value, str)
-        and re.fullmatch(r"[A-Za-z0-9._-]+", value) is not None
-        and not value.startswith("dual_jbl_sound_")
-    )

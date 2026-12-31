@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — DJ-F02-003
+
+### Added
+
+- Added typed 0–1000 ms per-role fixed delay requests to L/R route creation,
+  private session restoration, and `delay get` reporting.
+
+### Limits
+
+- Delay requests are software creation parameters, not acoustic measurements,
+  live controls, automatic calibration, or synchronization proof.
+- Recorded Dot's virtual 0/0, +200, and -200 ms digital pulse results and the
+  authorized A2DP transport check, without upgrading them to acoustic proof.
+
 ## Unreleased — DJ-F02-002
 
 ### Added

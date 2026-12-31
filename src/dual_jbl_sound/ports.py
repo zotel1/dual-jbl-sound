@@ -8,6 +8,7 @@ from typing import Protocol
 
 from dual_jbl_sound.domain import (
     AudioOutput,
+    DelayMilliseconds,
     RouteHandle,
     RouteOutputRole,
     RouteRequest,
@@ -26,6 +27,10 @@ class RouteRuntimeState:
     module_id: int | None
     mode: str = "mono"
     resources: tuple[RouteRuntimeResource, ...] = ()
+    delays: tuple[DelayMilliseconds, DelayMilliseconds] = (
+        DelayMilliseconds(0),
+        DelayMilliseconds(0),
+    )
 
 
 @dataclass(frozen=True)

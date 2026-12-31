@@ -44,3 +44,35 @@ def test_status_returns_nonzero_for_failed_route(MockManager, capsys):
 
     assert main(["status"]) == 1
     assert capsys.readouterr().out.strip() == "FAILED"
+
+
+@patch("dual_jbl_sound.cli._manager")
+def test_start_lr_passes_nonzero_delays(MockManager):
+    """Pass explicit delay values only when the user requests them."""
+    assert main([
+        "start", "--mode", "lr", "--a", "L", "--b", "R", "--delay-a-ms", "200"
+    ]) == 0
+    assert MockManager.return_value.start.call_args.args[3][0].value == 200
+
+
+@patch("dual_jbl_sound.cli._manager")
+def test_mono_delay_is_rejected_before_manager(MockManager, capsys):
+    """Reject non-zero mono delay without touching the session manager."""
+    assert main([
+        "start", "--mode", "mono", "--a", "A", "--b", "B", "--delay-a-ms", "1"
+    ]) == 1
+    MockManager.assert_not_called()
+    assert "only for L/R" in capsys.readouterr().err
+
+
+@patch("dual_jbl_sound.cli._manager")
+def test_delay_get_prints_requested_values(MockManager, capsys):
+    """Expose requested delay values without presenting them as measurements."""
+    from dual_jbl_sound.domain import DelayMilliseconds
+
+    MockManager.return_value.get_delays.return_value = (
+        DelayMilliseconds(200),
+        DelayMilliseconds(0),
+    )
+    assert main(["delay", "get"]) == 0
+    assert capsys.readouterr().out.splitlines() == ["a: 200 ms", "b: 0 ms"]

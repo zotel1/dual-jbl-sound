@@ -53,7 +53,9 @@ class PipeWireVolumeMixin:
         if route is None or route.stopped:
             raise AudioAdapterError("Route volume requires an active L/R route.")
         if (
-            self._inspect_lr(route.sink_name, route.destinations, route.resources)
+            self._inspect_lr(
+                route.sink_name, route.destinations, route.resources, route.delays
+            )
             is not RouteStatus.ACTIVE
         ):
             raise AudioAdapterError("Route volume requires an ACTIVE L/R route.")
@@ -62,7 +64,7 @@ class PipeWireVolumeMixin:
     def _volume_stream(self, route, role: RouteOutputRole) -> tuple[int, dict[str, Any]]:
         """Resolve one unique sink-input by loopback owner and observed destination."""
         resources = self._canonical_resources(
-            route.sink_name, route.destinations, route.resources
+            route.sink_name, route.destinations, route.resources, route.delays
         )
         loopback = resources[1 if role is RouteOutputRole.A else 2]
         if loopback.module_id is None:

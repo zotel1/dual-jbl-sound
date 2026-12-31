@@ -6,7 +6,7 @@ import argparse
 import sys
 
 from dual_jbl_sound.application import AudioEngineService, RouteLifecycleError
-from dual_jbl_sound.domain import RouteMode, RouteOutputRole, VolumePercent
+from dual_jbl_sound.domain import DelayMilliseconds, RouteMode, RouteOutputRole, VolumePercent
 from dual_jbl_sound.pipewire_adapter import PipeWireAudioAdapter
 from dual_jbl_sound.route_session import RouteSessionError, RouteSessionManager
 from dual_jbl_sound.session_store import SessionStore, SessionStoreError
@@ -52,9 +52,15 @@ def build_parser() -> argparse.ArgumentParser:
     start.add_argument("--b")
     start.add_argument("--left")
     start.add_argument("--right")
+    start.add_argument("--delay-a-ms", type=int, default=0)
+    start.add_argument("--delay-b-ms", type=int, default=0)
 
     sub.add_parser("status")
     sub.add_parser("stop")
+
+    delay = sub.add_parser("delay")
+    delay_sub = delay.add_subparsers(dest="delay_command", required=True)
+    delay_sub.add_parser("get")
 
     volume = sub.add_parser("volume")
     volume_sub = volume.add_subparsers(dest="volume_command", required=True)
@@ -96,8 +102,17 @@ def _validate_start_args(args: argparse.Namespace) -> tuple[str, str]:
 def _cmd_start(args: argparse.Namespace) -> None:
     """Start one verified mono route through the session manager."""
     first, second = _validate_start_args(args)
+    delays = (
+        DelayMilliseconds(args.delay_a_ms),
+        DelayMilliseconds(args.delay_b_ms),
+    )
+    if args.mode == RouteMode.MONO.value and any(delay.value for delay in delays):
+        raise RouteSessionError("Non-zero delay is supported only for L/R routes.")
     manager = _manager()
-    result = manager.start(RouteMode(args.mode), first, second)
+    if any(delay.value for delay in delays):
+        result = manager.start(RouteMode(args.mode), first, second, delays)
+    else:
+        result = manager.start(RouteMode(args.mode), first, second)
     print(f"Route active: {args.mode} ({result.sink_name})")
 
 
@@ -112,6 +127,13 @@ def _cmd_stop() -> None:
     """Stop the owned route or report an idempotent no-route result."""
     status = _manager().stop()
     print("Route stopped" if status.value == "stopped" else status.value.upper())
+
+
+def _cmd_delay_get() -> None:
+    """Print the requested L/R delay values without claiming measurement."""
+    output_a, output_b = _manager().get_delays()
+    print(f"a: {output_a.value} ms")
+    print(f"b: {output_b.value} ms")
 
 
 def _cmd_volume_get(args: argparse.Namespace) -> None:
@@ -181,6 +203,9 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_status()
         if args.command == "stop":
             _cmd_stop()
+            return 0
+        if args.command == "delay":
+            _cmd_delay_get()
             return 0
         if args.command == "volume":
             _cmd_volume(args)

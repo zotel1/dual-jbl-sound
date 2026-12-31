@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from dual_jbl_sound.domain import RouteHandle, RouteStatus
+from dual_jbl_sound.domain import DelayMilliseconds, RouteHandle, RouteStatus
 from dual_jbl_sound.ports import AudioAdapterError, RouteRuntimeResource, RouteRuntimeState
 
 
@@ -72,6 +72,13 @@ class PipeWireSessionMixin:
             not isinstance(resource, RouteRuntimeResource) for resource in state.resources
         ):
             raise AudioAdapterError("Could not restore route: stored resources are invalid.")
+        if (
+            not isinstance(state.delays, tuple)
+            or len(state.delays) != 2
+            or any(not isinstance(delay, DelayMilliseconds) for delay in state.delays)
+            or state.mode == "mono" and any(delay.value for delay in state.delays)
+        ):
+            raise AudioAdapterError("Could not restore route: stored delays are invalid.")
         if state.mode == "lr" and state.module_id is not None:
             raise AudioAdapterError("Could not restore route: L/R module ID is invalid.")
         if state.mode == "mono" and state.resources:

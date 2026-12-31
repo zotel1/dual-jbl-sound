@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from dual_jbl_sound.domain import (
     AudioOutput,
+    DelayMilliseconds,
     RouteHandle,
     RouteMode,
     RouteOutputRole,
     RouteRequest,
     RouteStatus,
     VolumePercent,
+    normalize_route_delays,
 )
 from dual_jbl_sound.ports import AudioAdapter
 from dual_jbl_sound.targets import select_targets
@@ -42,11 +44,24 @@ class AudioEngineService:
         mode: RouteMode,
         first_query: str,
         second_query: str,
+        delays: tuple[DelayMilliseconds, DelayMilliseconds] = (
+            DelayMilliseconds(0),
+            DelayMilliseconds(0),
+        ),
     ) -> RouteRequest:
         """Resolve two queries and validate a route before any start call."""
+        try:
+            mode = RouteMode(mode)
+            normalized_delays = normalize_route_delays(delays, mode)
+        except (TypeError, ValueError) as error:
+            raise RouteLifecycleError(
+                "Route delays must be two integers from 0 to 1000 ms; mono requires zero."
+            ) from error
         outputs = self.discover_outputs()
         first, second = select_targets(outputs, first_query, second_query)
-        return RouteRequest(destinations=(first, second), mode=mode)
+        return RouteRequest(
+            destinations=(first, second), mode=mode, delays=normalized_delays
+        )
 
     def start_route(
         self,
@@ -54,9 +69,13 @@ class AudioEngineService:
         first_query: str,
         second_query: str,
         sink_name: str | None = None,
+        delays: tuple[DelayMilliseconds, DelayMilliseconds] = (
+            DelayMilliseconds(0),
+            DelayMilliseconds(0),
+        ),
     ) -> RouteHandle:
         """Resolve, validate, and delegate a route start without false success."""
-        request = self.prepare_route(mode, first_query, second_query)
+        request = self.prepare_route(mode, first_query, second_query, delays)
         return self.start_prepared_route(request, sink_name)
 
     def start_prepared_route(

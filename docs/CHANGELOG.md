@@ -136,13 +136,18 @@
 ### Added
 
 - Optional in-memory PCM jitter aggregates with injectable monotonic clock,
-  bounded queue occupancy, producer/consumer bytes, and wait durations.
+  bounded queue occupancy, producer/consumer bytes, producer queue-full waits,
+  startup/post-start consumer waits, and separate total-write versus observed
+  capacity-wait durations. Immediate output readiness is not called
+  backpressure.
 
 ### Limits
 
 - No samples, endpoint identities, stderr, or per-block logs are retained. The
-  60-second isolated comparison protocol and physical diagnosis remain open;
-  no cause is attributed to network, Bluetooth, or acoustics.
+  60-second isolated comparison protocol and physical diagnosis remain open.
+  The aggregates locate observable waiting stages but do not distinguish
+  intentional receiver idle from packet loss or attribute a cause to network,
+  Bluetooth, or acoustics.
 
 - Documented the third authorized physical AirPlay retest with stream-local
   300 ms latency: delivery reached nominal rate with only occasional reported

@@ -7,69 +7,18 @@ import select
 import subprocess
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
-from typing import BinaryIO, Protocol
+from typing import BinaryIO
 
 from dual_jbl_sound.pcm_bridge_args import build_pw_play_argv, validate_latency_ms
 from dual_jbl_sound.pcm_bridge_errors import PcmBridgeError
+from dual_jbl_sound.pcm_bridge_types import (
+    BridgeGraph,
+    BridgeGraphSnapshot,
+    BridgeProcess,
+    BridgeProcessFactory,
+    BridgeTarget,
+)
 from dual_jbl_sound.pcm_diagnostics import PcmStreamDiagnostics
-
-
-@dataclass(frozen=True)
-class BridgeTarget:
-    """Identify the already-owned route sink without persisting numeric IDs."""
-
-    route_handle: str
-    sink_name: str
-    mode: str
-
-
-@dataclass(frozen=True)
-class BridgeGraphSnapshot:
-    """Describe only observed bridge ports and owned links."""
-
-    route_active: bool
-    sink_name: str
-    stream_name: str | None = None
-    stream_ports: tuple[int, int] | None = None
-    sink_ports: tuple[int, int] | None = None
-    links: tuple[tuple[int, int], ...] = ()
-    stream_serial: int | None = None
-
-
-class BridgeGraph(Protocol):
-    """Inspect only the exact route and stream resources owned by the bridge."""
-
-    def inspect(self, target: BridgeTarget, stream_name: str) -> BridgeGraphSnapshot:
-        """Return a fresh route and graph snapshot without changing resources."""
-
-    def set_process_pid(self, pid: int) -> None:
-        """Bind subsequent graph observations to the owned consumer process."""
-
-class BridgeProcess(Protocol):
-    """Describe the limited process surface used by the bridge."""
-
-    stdin: BinaryIO
-    pid: int
-
-    def poll(self) -> int | None:
-        """Return the process exit code when it has terminated."""
-
-    def wait(self, timeout: float | None = None) -> int:
-        """Wait for process termination with a finite timeout."""
-
-    def terminate(self) -> None:
-        """Request process termination."""
-
-    def kill(self) -> None:
-        """Force process termination after a bounded grace period."""
-
-
-class BridgeProcessFactory(Protocol):
-    """Create a stdout PCM consumer with a fixed argv and no shell."""
-
-    def __call__(self, args: tuple[str, ...]) -> BridgeProcess:
-        """Start one process whose stdin accepts raw PCM."""
 
 
 class OwnedPcmBridge:
@@ -242,48 +191,61 @@ class OwnedPcmBridge:
     def _write_ready(self, data: bytes) -> None:
         """Write one complete bounded chunk after waiting for consumer capacity."""
         started = self._diagnostics.now() if self._diagnostics else 0.0
-        waited = False
+        accepted = 0
+        wait_seconds = 0.0
         try:
-            descriptor = self._process.stdin.fileno()
-        except (AttributeError, OSError, ValueError):
-            descriptor = None
-        if descriptor is None:
+            try:
+                descriptor = self._process.stdin.fileno()
+            except (AttributeError, OSError, ValueError):
+                descriptor = None
+            if descriptor is None:
+                offset = 0
+                while offset < len(data):
+                    self._revalidate_if_due()
+                    part = data[offset : offset + self._BATCH_BYTES]
+                    self._process.stdin.write(part)
+                    self._process.stdin.flush()
+                    offset += len(part)
+                    accepted += len(part)
+                    self._bytes_since_health += len(part)
+                return
             offset = 0
+            deadline = time.monotonic() + self._io_timeout
             while offset < len(data):
                 self._revalidate_if_due()
-                part = data[offset : offset + self._BATCH_BYTES]
-                self._process.stdin.write(part)
-                self._process.stdin.flush()
-                offset += len(part)
-                self._bytes_since_health += len(part)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise PcmBridgeError("PCM consumer did not accept data before timeout.")
+                try:
+                    if self._diagnostics is not None:
+                        _, ready, _ = select.select([], [descriptor], [], 0)
+                        if not ready:
+                            wait_started = self._diagnostics.now()
+                            _, ready, _ = select.select([], [descriptor], [], remaining)
+                            wait_seconds += max(0.0, self._diagnostics.now() - wait_started)
+                    else:
+                        _, ready, _ = select.select([], [descriptor], [], remaining)
+                except OSError as error:
+                    raise PcmBridgeError("PCM consumer readiness check failed.") from error
+                if not ready:
+                    raise PcmBridgeError("PCM consumer did not accept data before timeout.")
+                self._revalidate_if_due()
+                try:
+                    written = os.write(descriptor, data[offset:])
+                except BlockingIOError:
+                    continue
+                if written <= 0:
+                    raise PcmBridgeError("PCM consumer closed its input.")
+                offset += written
+                accepted += written
+                self._bytes_since_health += written
+        finally:
             if self._diagnostics:
-                self._diagnostics.record_output(len(data), self._diagnostics.now() - started, False)
-            return
-        offset = 0
-        deadline = time.monotonic() + self._io_timeout
-        while offset < len(data):
-            self._revalidate_if_due()
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise PcmBridgeError("PCM consumer did not accept data before timeout.")
-            try:
-                _, ready, _ = select.select([], [descriptor], [], remaining)
-            except OSError as error:
-                raise PcmBridgeError("PCM consumer readiness check failed.") from error
-            if not ready:
-                raise PcmBridgeError("PCM consumer did not accept data before timeout.")
-            waited = True
-            self._revalidate_if_due()
-            try:
-                written = os.write(descriptor, data[offset:])
-            except BlockingIOError:
-                continue
-            if written <= 0:
-                raise PcmBridgeError("PCM consumer closed its input.")
-            offset += written
-            self._bytes_since_health += written
-        if self._diagnostics:
-            self._diagnostics.record_output(len(data), self._diagnostics.now() - started, waited)
+                self._diagnostics.record_output(
+                    accepted,
+                    self._diagnostics.now() - started,
+                    wait_seconds,
+                )
 
     def _revalidate_graph(self, require_process: bool = True) -> None:
         """Recheck exact route, stream serial, and links at a bounded cadence."""
@@ -355,8 +317,7 @@ class OwnedPcmBridge:
     def _validate_target(target: BridgeTarget) -> None:
         """Reject incomplete opaque route ownership before process creation."""
         if not all(
-            isinstance(value, str) and value
-            for value in (target.route_handle, target.sink_name)
+            isinstance(value, str) and value for value in (target.route_handle, target.sink_name)
         ):
             raise PcmBridgeError("PCM bridge target ownership is invalid.")
         if target.mode not in {"mono", "lr"}:
@@ -379,9 +340,7 @@ class OwnedPcmBridge:
         if expected_serial is not None and snapshot.stream_serial != expected_serial:
             raise PcmBridgeError("PCM stream identity changed.")
         if linked and (
-            snapshot.stream_ports is None
-            or snapshot.sink_ports is None
-            or len(snapshot.links) != 2
+            snapshot.stream_ports is None or snapshot.sink_ports is None or len(snapshot.links) != 2
         ):
             raise PcmBridgeError("PCM bridge links are not exact and owned.")
         if linked:

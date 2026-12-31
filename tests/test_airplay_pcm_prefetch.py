@@ -50,9 +50,7 @@ def test_prefetch_preserves_bytes_with_bounded_memory():
     """Preserve every byte while the queue remains within its configured cap."""
     payload = b"\x00\x01\x02\x03" * 8192
     diagnostics = PcmStreamDiagnostics()
-    source = PcmPrefetchSource(
-        ChunkedSource(payload), max_bytes=16 * 1024, diagnostics=diagnostics
-    )
+    source = PcmPrefetchSource(ChunkedSource(payload), max_bytes=16 * 1024, diagnostics=diagnostics)
     source.start()
     source.wait_for_prefill(4096)
     received = bytearray()
@@ -67,7 +65,12 @@ def test_prefetch_preserves_bytes_with_bounded_memory():
     assert bytes(received) == payload
     assert source.bytes_produced == len(payload)
     assert source.bytes_consumed == len(payload)
-    assert diagnostics.snapshot().input_bytes == len(payload)
+    snapshot = diagnostics.snapshot()
+    assert snapshot.input_bytes == len(payload)
+    assert snapshot.queue_dequeue_bytes == len(payload)
+    assert snapshot.queue_wait_calls == (
+        snapshot.startup_queue_wait_calls + snapshot.post_start_queue_wait_calls
+    )
 
 
 def test_prefetch_health_runs_on_consumer_thread():
@@ -86,7 +89,10 @@ def test_prefetch_health_runs_on_consumer_thread():
 
 def test_prefetch_stop_unblocks_a_full_queue():
     """Stop a producer waiting on a full bounded queue without dropping success data."""
-    source = PcmPrefetchSource(InfiniteSource(), max_bytes=16 * 1024, join_timeout=1)
+    diagnostics = PcmStreamDiagnostics()
+    source = PcmPrefetchSource(
+        InfiniteSource(), max_bytes=16 * 1024, join_timeout=1, diagnostics=diagnostics
+    )
     source.start()
     source.wait_for_prefill(16 * 1024)
 
@@ -94,6 +100,7 @@ def test_prefetch_stop_unblocks_a_full_queue():
 
     assert source._buffered <= 16 * 1024
     assert source.read() == b""
+    assert diagnostics.snapshot().producer_queue_wait_calls >= 1
 
 
 def test_prefetch_returns_partial_data_at_prefill_deadline():

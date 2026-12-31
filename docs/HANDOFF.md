@@ -324,14 +324,17 @@ current focus to receiver/feeder/supervisor cost or wireless input.
 ### DJ-F03-007 jitter diagnostics
 
 The branch adds optional aggregate diagnostics with an injected monotonic
-clock: input/output bytes, producer read duration, queue wait/empty events,
-queue high-water occupancy, and consumer write wait duration. It retains no
-PCM, addresses, endpoint names, stderr, or per-block logs. The producer does
-not inspect the route or session lock; checks remain on the consumer thread.
-The next isolated protocol is a 60-second synthetic stream with controlled
-pauses, queue/backpressure observation, and separate 300/500 ms comparisons.
-This distinguishes input starvation from bridge/consumer gaps; it does not
-attribute cause to hotspot, Wi-Fi, Bluetooth, or acoustics by itself.
+clock: input/output bytes, producer read duration, producer queue-full waits,
+startup versus post-start consumer waits, empty polls/episodes, queue occupancy
+and dequeue totals, and consumer write duration plus actual capacity waits. An
+immediately-ready output descriptor is not classified as backpressure. It
+retains no PCM, addresses, endpoint names, stderr, or per-block logs. The
+producer does not inspect the route or session lock; checks remain on the
+consumer thread. These metrics locate observable waiting stages but do not
+distinguish intentional receiver idle from packet loss or prove acoustic
+interruptions. The next isolated protocol is a 60-second synthetic stream with
+controlled pauses and separate 300/500 ms comparisons; record the aggregate
+snapshot before making physical claims.
 
 ## DJ-F02-001 route volume scope
 

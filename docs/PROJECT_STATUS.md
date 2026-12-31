@@ -169,12 +169,16 @@ as the remaining performance focus, without proving synchronization or a
 single root cause.
 
 DJ-F03-007 adds optional in-memory diagnostics only: producer/consumer bytes,
-read/write durations, queue waits/empty events, and queue high-water mark. The
-clock is injectable for deterministic tests; no samples, endpoint identities,
-stderr, or per-block logs are retained. A future isolated comparison should
-run at least 60 seconds with continuous synthetic PCM plus reproducible pauses,
-compare 300/500 ms stream-local latency, and separate input idle from queue or
-consumer gaps before another physical trial.
+producer read timing, producer queue-full waits, startup versus post-start
+consumer waits, empty polls/episodes, queue occupancy/dequeue totals, and
+consumer write timing plus observed capacity waits. A readiness check that is
+immediately ready is not counted as backpressure. The clock is injectable for
+deterministic tests; no samples, endpoint identities, stderr, or per-block logs
+are retained. These aggregates locate where waiting occurred, but cannot tell
+intentional receiver idle from packet loss or prove acoustic gaps. A future
+isolated comparison should run at least 60 seconds with continuous synthetic PCM
+plus reproducible pauses, compare 300/500 ms stream-local latency, and report
+the aggregates before another physical trial.
 
 ## Verified repository state
 

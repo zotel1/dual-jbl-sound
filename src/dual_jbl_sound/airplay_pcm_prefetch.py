@@ -28,6 +28,7 @@ class PcmPrefetchSource:
         health_check: Callable[[], None] | None = None,
         health_interval: float = 0.05,
         diagnostics: PcmStreamDiagnostics | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         """Configure finite memory and cleanup bounds for one source."""
         if (
@@ -42,6 +43,7 @@ class PcmPrefetchSource:
         self._health_check = health_check
         self._health_interval = health_interval
         self._diagnostics = diagnostics
+        self._clock = clock
         self._condition = threading.Condition()
         self._chunks: deque[bytes] = deque()
         self._buffered = 0
@@ -78,16 +80,20 @@ class PcmPrefetchSource:
                         self._chunks.appendleft(remainder)
                     self._buffered -= len(data)
                     self._bytes_consumed += len(data)
+                    if self._diagnostics:
+                        self._diagnostics.record_queue_occupancy(self._buffered, dequeued=len(data))
                     self._condition.notify_all()
                     result = data
                 elif self._eof:
                     result = b""
                 else:
-                    wait_started = self._diagnostics.now() if self._diagnostics else 0.0
+                    wait_started = self._clock()
                     self._condition.wait(timeout=min(0.05, self._health_interval))
                     if self._diagnostics:
                         self._diagnostics.record_queue_wait(
-                            self._diagnostics.now() - wait_started, not self._chunks
+                            self._clock() - wait_started,
+                            not self._chunks,
+                            startup=False,
                         )
             if result is not None:
                 self._health_if_due()
@@ -98,24 +104,31 @@ class PcmPrefetchSource:
         """Wait for bounded initial PCM or EOF while the consumer owns health checks."""
         if not 1 <= min_bytes <= self._max_bytes or not 0 < timeout <= 2:
             raise ValueError("PCM prefill bounds are outside the safe range.")
-        deadline = time.monotonic() + timeout
+        deadline = self._clock() + timeout
         while True:
             with self._condition:
                 if self._error is not None:
                     raise PcmPrefetchError("PCM prefetch producer failed safely.") from self._error
                 if self._buffered >= min_bytes or self._eof:
                     return
-                remaining = deadline - time.monotonic()
+                remaining = deadline - self._clock()
                 if remaining <= 0:
                     if self._buffered:
                         return
                     raise PcmPrefetchError("PCM prefetch did not reach its bounded prefill.")
+                wait_started = self._clock()
                 self._condition.wait(timeout=min(0.05, remaining))
+                if self._diagnostics:
+                    self._diagnostics.record_queue_wait(
+                        self._clock() - wait_started,
+                        not self._chunks,
+                        startup=True,
+                    )
             self._health_if_due()
 
     def _health_if_due(self) -> None:
         """Run the consumer-thread health callback at a bounded cadence."""
-        now = time.monotonic()
+        now = self._clock()
         if self._health_check is not None and now - self._last_health >= self._health_interval:
             self._health_check()
             self._last_health = now
@@ -166,17 +179,21 @@ class PcmPrefetchSource:
                     raise PcmPrefetchError("PCM prefetch chunk exceeds its bounded capacity.")
                 with self._condition:
                     while (
-                        self._buffered + len(chunk) > self._max_bytes
-                        and not self._stopped.is_set()
+                        self._buffered + len(chunk) > self._max_bytes and not self._stopped.is_set()
                     ):
+                        wait_started = self._clock()
                         self._condition.wait(timeout=0.1)
+                        if self._diagnostics:
+                            self._diagnostics.record_producer_queue_wait(
+                                self._clock() - wait_started
+                            )
                     if self._stopped.is_set():
                         return
                     self._chunks.append(chunk)
                     self._buffered += len(chunk)
                     self._bytes_produced += len(chunk)
                     if self._diagnostics:
-                        self._diagnostics.record_queue_size(self._buffered)
+                        self._diagnostics.record_queue_occupancy(self._buffered)
                     self._condition.notify_all()
         except BaseException as error:
             with self._condition:

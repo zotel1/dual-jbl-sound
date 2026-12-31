@@ -10,12 +10,16 @@ latencia, recepción AirPlay desde un iPhone y una futura interfaz web local.
 
 ## Estado real
 
-El repositorio se encuentra en la fase F02-004 (handoff físico pendiente). El MVP puede listar sinks mediante
+El repositorio se encuentra en la fase F03-001 (viabilidad AirPlay). El MVP puede listar sinks mediante
 PipeWire/PulseAudio, crear, consultar y detener rutas mono o L/R temporales
 hacia dos salidas, y leer/aplicar volumen de stream L/R mediante el CLI. El
 estado activo se guarda en `$XDG_RUNTIME_DIR`; los perfiles explícitos de
 volumen se guardan en una subcarpeta privada de configuración. Todavía no
 implementa calibración automática, receptor AirPlay ni interfaz web.
+
+F03-001 solo incorpora un probe de capacidades read-only para un
+`shairport-sync` ya instalado; no instala paquetes, inicia receptores, publica
+servicios mDNS ni abre puertos.
 
 La ruta dual fue validada por software con dos sustitutos A2DP autorizados;
 audibilidad física, sincronización, JBL reales, AirPlay y latencia acústica

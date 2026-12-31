@@ -36,6 +36,15 @@ class FailingSource:
         raise RuntimeError("synthetic producer failure")
 
 
+class OversizedSource:
+    """Ignore the requested size to exercise the queue capacity guard."""
+
+    def read(self, size: int = -1) -> bytes:
+        """Return one chunk larger than the configured queue."""
+        del size
+        return b"\x00" * (32 * 1024)
+
+
 def test_prefetch_preserves_bytes_with_bounded_memory():
     """Preserve every byte while the queue remains within its configured cap."""
     payload = b"\x00\x01\x02\x03" * 8192
@@ -52,6 +61,8 @@ def test_prefetch_preserves_bytes_with_bounded_memory():
     source.stop()
 
     assert bytes(received) == payload
+    assert source.bytes_produced == len(payload)
+    assert source.bytes_consumed == len(payload)
 
 
 def test_prefetch_health_runs_on_consumer_thread():
@@ -77,11 +88,34 @@ def test_prefetch_stop_unblocks_a_full_queue():
     source.stop()
 
     assert source._buffered <= 16 * 1024
+    assert source.read() == b""
+
+
+def test_prefetch_returns_partial_data_at_prefill_deadline():
+    """Do not turn a short producer pause into a false prefill failure."""
+    source = PcmPrefetchSource(io.BytesIO(b"\x00\x01\x02\x03"), max_bytes=16 * 1024)
+    source.start()
+
+    source.wait_for_prefill(min_bytes=16 * 1024, timeout=0.01)
+
+    assert source.read() == b"\x00\x01\x02\x03"
+    source.stop()
 
 
 def test_prefetch_producer_error_is_typed():
     """Expose producer failure to the consumer without raw thread exceptions."""
     source = PcmPrefetchSource(FailingSource())
+    source.start()
+
+    with pytest.raises(PcmPrefetchError, match="producer failed"):
+        source.read()
+
+    source.stop()
+
+
+def test_prefetch_rejects_oversized_producer_chunk():
+    """Reject a producer chunk that could make bounded backpressure impossible."""
+    source = PcmPrefetchSource(OversizedSource(), max_bytes=16 * 1024)
     source.start()
 
     with pytest.raises(PcmPrefetchError, match="producer failed"):

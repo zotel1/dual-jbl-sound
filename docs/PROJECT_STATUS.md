@@ -138,6 +138,8 @@ the producer only reads receiver PCM and stderr. A separate virtual run with
 300 ms latency on the owned `pw-play` stream observed zero digital gaps in the
 10 ms bins, but this is not physical AirPlay proof and is not a global latency
 setting.
+The runtime CLI keeps its default latency unchanged; the 300 ms value is
+currently injected only by the isolated supervisor/benchmark harness.
 
 Dot's isolated virtual PipeWire comparison improved the 10-second run from
 158,365 B/s to 168,373 B/s and reduced observed digital monitor gaps from

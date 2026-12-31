@@ -46,6 +46,8 @@ class PcmPrefetchSource:
         self._error: BaseException | None = None
         self._thread: threading.Thread | None = None
         self._last_health = 0.0
+        self._bytes_produced = 0
+        self._bytes_consumed = 0
 
     def start(self) -> None:
         """Start the owned producer thread exactly once."""
@@ -63,12 +65,15 @@ class PcmPrefetchSource:
             with self._condition:
                 if self._error is not None:
                     raise PcmPrefetchError("PCM prefetch producer failed safely.") from self._error
+                if self._stopped.is_set():
+                    return b""
                 if self._chunks:
                     chunk = self._chunks.popleft()
                     data, remainder = chunk[:size], chunk[size:]
                     if remainder:
                         self._chunks.appendleft(remainder)
                     self._buffered -= len(data)
+                    self._bytes_consumed += len(data)
                     self._condition.notify_all()
                     result = data
                 elif self._eof:
@@ -93,6 +98,8 @@ class PcmPrefetchSource:
                     return
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
+                    if self._buffered:
+                        return
                     raise PcmPrefetchError("PCM prefetch did not reach its bounded prefill.")
                 self._condition.wait(timeout=min(0.05, remaining))
             self._health_if_due()
@@ -107,6 +114,16 @@ class PcmPrefetchSource:
     def set_health_check(self, health_check: Callable[[], None] | None) -> None:
         """Replace the consumer-thread health callback before streaming begins."""
         self._health_check = health_check
+
+    @property
+    def bytes_produced(self) -> int:
+        """Return producer bytes observed without retaining PCM history."""
+        return self._bytes_produced
+
+    @property
+    def bytes_consumed(self) -> int:
+        """Return consumer bytes delivered without retaining PCM history."""
+        return self._bytes_consumed
 
     def stop(self) -> None:
         """Stop and join the owned producer without discarding queued PCM."""
@@ -130,6 +147,8 @@ class PcmPrefetchSource:
                     return
                 if not isinstance(chunk, bytes):
                     raise PcmPrefetchError("PCM prefetch input must be binary data.")
+                if len(chunk) > self._max_bytes:
+                    raise PcmPrefetchError("PCM prefetch chunk exceeds its bounded capacity.")
                 with self._condition:
                     while (
                         self._buffered + len(chunk) > self._max_bytes
@@ -140,6 +159,7 @@ class PcmPrefetchSource:
                         return
                     self._chunks.append(chunk)
                     self._buffered += len(chunk)
+                    self._bytes_produced += len(chunk)
                     self._condition.notify_all()
         except BaseException as error:
             with self._condition:

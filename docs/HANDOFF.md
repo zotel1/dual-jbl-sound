@@ -293,7 +293,8 @@ backpressure. The producer only reads receiver PCM/stderr; route, graph, and
 containment checks stay on the consumer/supervisor thread to avoid session-lock
 contention. A virtual run with 300 ms latency on the owned stream showed zero
 10 ms-bin gaps, but it is not physical AirPlay proof and does not change the
-global default.
+global default. The 300 ms option is injected only by the isolated
+supervisor/benchmark harness; the runtime CLI remains at its existing default.
 
 That isolated comparison is now available: the 10-second baseline sustained
 158,365 B/s with approximately 1,320/1,350 ms digital gaps; the optimized

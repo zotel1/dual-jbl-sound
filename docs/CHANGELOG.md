@@ -115,7 +115,8 @@
 - Added a 64 KiB consumer-owned PCM prebuffer with backpressure; the producer
   performs no graph or route checks, avoiding concurrent session-lock access.
 - The isolated 300 ms stream-latency experiment remains harness-only; no CLI or
-  global default was changed.
+  global default was changed. The bridge now accepts a typed 100–1000 ms
+  stream-local constructor option for controlled harness use.
 - Recorded the first partial physical hotspot validation: receiver discovery,
   PCM delivery, audibility on both substitute outputs, and safe cleanup.
 

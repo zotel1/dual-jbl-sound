@@ -295,6 +295,8 @@ contention. A virtual run with 300 ms latency on the owned stream showed zero
 10 ms-bin gaps, but it is not physical AirPlay proof and does not change the
 global default. The 300 ms option is injected only by the isolated
 supervisor/benchmark harness; the runtime CLI remains at its existing default.
+`OwnedPcmBridge` now exposes a typed 100–1000 ms stream-local constructor
+option for that harness injection; no global or F02 latency setting changes.
 
 The next authorized physical retest using that owned-stream setting improved
 delivery substantially: 18,776,064 of 18,841,600 PCM bytes reached the bridge,

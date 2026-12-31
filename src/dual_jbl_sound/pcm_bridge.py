@@ -10,9 +10,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import BinaryIO, Protocol
 
-
-class PcmBridgeError(RuntimeError):
-    """Represent a safe bridge startup, streaming, or cleanup failure."""
+from dual_jbl_sound.pcm_bridge_args import build_pw_play_argv, validate_latency_ms
+from dual_jbl_sound.pcm_bridge_errors import PcmBridgeError
 
 
 @dataclass(frozen=True)
@@ -72,32 +71,6 @@ class BridgeProcessFactory(Protocol):
         """Start one process whose stdin accepts raw PCM."""
 
 
-def build_pw_play_argv(sink_name: str, stream_name: str) -> tuple[str, ...]:
-    """Build pw-play argv targeting one exact safe sink and stream name."""
-    safe_characters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-"
-    for label, value in (("sink", sink_name), ("stream", stream_name)):
-        if not isinstance(value, str) or not value or len(value) > 128:
-            raise PcmBridgeError(f"Bridge {label} name is invalid.")
-        if any(character not in safe_characters for character in value):
-            raise PcmBridgeError(f"Bridge {label} name contains unsafe characters.")
-    properties = (
-        f"node.name={stream_name} "
-        "node.dont-reconnect=true node.dont-fallback=true"
-    )
-    return (
-        "pw-play",
-        "--raw",
-        f"--target={sink_name}",
-        "--rate=44100",
-        "--channels=2",
-        "--channel-map=FL,FR",
-        "--format=s16",
-        "-P",
-        properties,
-        "-",
-    )
-
-
 class OwnedPcmBridge:
     """Stream S16LE stereo PCM only after exact route and graph validation."""
 
@@ -114,6 +87,7 @@ class OwnedPcmBridge:
         poll_interval: float = 0.02,
         stop_timeout: float = 1.0,
         health_interval: float = 0.05,
+        latency_ms: int | None = None,
     ) -> None:
         """Configure graph ownership checks and finite process polling."""
         if (
@@ -123,6 +97,7 @@ class OwnedPcmBridge:
             or not 0 < health_interval <= 1
         ):
             raise ValueError("Bridge polling and stop timeouts are out of bounds.")
+        validate_latency_ms(latency_ms)
         self._graph = graph
         self._process_factory = process_factory
         self._sleeper = sleeper
@@ -137,6 +112,7 @@ class OwnedPcmBridge:
         self._io_timeout = stop_timeout
         self._health_interval = health_interval
         self._last_health, self._bytes_since_health = 0.0, 0
+        self._latency_ms = latency_ms
 
     def start(self, target: BridgeTarget, stream_name: str) -> None:
         """Start and link one owned stream, refusing missing or ambiguous targets."""
@@ -146,7 +122,9 @@ class OwnedPcmBridge:
         self._validate_snapshot(
             target, self._graph.inspect(target, stream_name), stream_name, False
         )
-        process = self._process_factory(build_pw_play_argv(target.sink_name, stream_name))
+        process = self._process_factory(
+            build_pw_play_argv(target.sink_name, stream_name, self._latency_ms)
+        )
         self._process = process
         self._target = target
         self._stream_name = stream_name

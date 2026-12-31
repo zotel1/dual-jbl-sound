@@ -155,6 +155,22 @@ def test_pw_play_argv_targets_exact_sink_without_fallback():
     )
 
 
+def test_pw_play_argv_accepts_stream_local_latency_without_changing_default():
+    """Add only the explicit owned-stream latency option when requested."""
+    argv = build_pw_play_argv("dual_sink", "airplay_bridge_1", latency_ms=300)
+
+    assert "--latency=300ms" in argv
+    assert "node.dont-reconnect=true" in argv[9]
+    assert "node.dont-fallback=true" in argv[9]
+
+
+@pytest.mark.parametrize("latency_ms", [True, 99, 1001, "300", 300.0])
+def test_pw_play_rejects_invalid_stream_latency(latency_ms: object):
+    """Reject unsafe or mistyped stream-local latency values."""
+    with pytest.raises(PcmBridgeError, match="latency"):
+        build_pw_play_argv("dual_sink", "airplay_bridge_1", latency_ms=latency_ms)
+
+
 def test_bridge_starts_links_streams_and_writes_complete_frames():
     """Validate target, link exactly two ports, stream PCM, and clean links."""
     graph = FakeGraph()

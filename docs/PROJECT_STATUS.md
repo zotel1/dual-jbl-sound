@@ -140,6 +140,8 @@ the producer only reads receiver PCM and stderr. A separate virtual run with
 setting.
 The runtime CLI keeps its default latency unchanged; the 300 ms value is
 currently injected only by the isolated supervisor/benchmark harness.
+The bridge now exposes a typed 100–1000 ms stream-local constructor option for
+that injection; the runtime CLI still preserves its previous argv/default.
 
 On an owner-authorized physical retest with that stream-local 300 ms setting,
 the receiver delivered 18,776,064 of 18,841,600 received PCM bytes, with a

@@ -2,7 +2,7 @@
 
 import pytest
 
-from dual_jbl_sound.domain import RouteMode, RouteStatus
+from dual_jbl_sound.domain import DelayMilliseconds, RouteMode, RouteStatus
 from dual_jbl_sound.ports import AudioAdapterError
 from tests.test_pipewire_dual_route import StatefulRunner, _adapter, _request, _sinks
 
@@ -65,3 +65,21 @@ def test_lr_status_rejects_extra_module_with_same_owned_arguments():
     runner.modules[99] = runner.modules[41]
 
     assert adapter.get_route_status(handle) is RouteStatus.FAILED
+
+
+def test_lr_delay_is_added_only_to_requested_loopback():
+    """Keep the null sink and zero-delay loopback argv unchanged."""
+    runner = StatefulRunner(_sinks())
+    adapter = _adapter(runner)
+    request = _request(RouteMode.LR)
+    request = request.__class__(
+        request.destinations,
+        request.mode,
+        (DelayMilliseconds(200), DelayMilliseconds(0)),
+    )
+    handle = adapter.start_route(request)
+    loads = [call for call in runner.calls if call[1:2] == ["load-module"]]
+    assert not any(item == "latency_msec=200" for item in loads[0])
+    assert "latency_msec=200" in loads[1]
+    assert not any(item.startswith("latency_msec=") for item in loads[2])
+    adapter.stop_route(handle)

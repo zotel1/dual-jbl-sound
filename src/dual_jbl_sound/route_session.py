@@ -9,6 +9,7 @@ from typing import Protocol
 
 from dual_jbl_sound.application import AudioEngineService, RouteLifecycleError
 from dual_jbl_sound.domain import (
+    DelayMilliseconds,
     RouteHandle,
     RouteMode,
     RouteOutputRole,
@@ -84,6 +85,10 @@ class RouteSessionManager:
         mode: RouteMode,
         first_query: str,
         second_query: str,
+        delays: tuple[DelayMilliseconds, DelayMilliseconds] = (
+            DelayMilliseconds(0),
+            DelayMilliseconds(0),
+        ),
     ) -> StartedRoute:
         """Resolve, reserve, start, and persist one verified route atomically."""
         with self._store.locked():
@@ -96,7 +101,9 @@ class RouteSessionManager:
                 self._store.clear()
 
             try:
-                request = self._service.prepare_route(mode, first_query, second_query)
+                request = self._service.prepare_route(
+                    mode, first_query, second_query, delays
+                )
             except Exception as error:
                 raise RouteSessionError(
                     self._safe_message(error, "Could not resolve route destinations.")
@@ -109,6 +116,7 @@ class RouteSessionManager:
                 handle=f"pending_{secrets.token_hex(8)}",
                 destinations=(request.destinations[0].identity, request.destinations[1].identity),
                 mode=mode.value,
+                delays=request.delays,
             )
             self._store.save(pending)
             try:
@@ -226,6 +234,17 @@ class RouteSessionManager:
                 ) from error
             return applied_a, applied_b
 
+    def get_delays(self) -> tuple[DelayMilliseconds, DelayMilliseconds]:
+        """Read the requested active L/R delays without claiming measurement."""
+        with self._store.locked():
+            record = self._store.load()
+            if record is None or record.phase != "active" or record.mode != "lr":
+                raise RouteSessionError("Delay inspection requires an active L/R session.")
+            runtime = self._runtime_from_record(record)
+            if self._adapter.inspect_route_state(runtime) is not RouteStatus.ACTIVE:
+                raise RouteSessionError("Delay inspection requires an ACTIVE L/R session.")
+            return record.delays
+
     def _rollback_volumes(
         self,
         record: RouteSessionRecord,
@@ -329,6 +348,7 @@ class RouteSessionManager:
                 SessionResource(resource.module_id, resource.module_name, resource.arguments)
                 for resource in runtime.resources
             ),
+            delays=runtime.delays,
         )
 
     @staticmethod
@@ -344,6 +364,7 @@ class RouteSessionManager:
                 RouteRuntimeResource(resource.module_id, resource.module_name, resource.arguments)
                 for resource in record.resources
             ),
+            delays=record.delays,
         )
 
     @staticmethod

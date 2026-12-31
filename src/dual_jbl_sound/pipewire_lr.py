@@ -6,7 +6,13 @@ import re
 import secrets
 from dataclasses import dataclass
 
-from dual_jbl_sound.domain import RouteHandle, RouteMode, RouteRequest, RouteStatus
+from dual_jbl_sound.domain import (
+    DelayMilliseconds,
+    RouteHandle,
+    RouteMode,
+    RouteRequest,
+    RouteStatus,
+)
 from dual_jbl_sound.pipewire_streams import PipeWireStreamInspectionMixin
 from dual_jbl_sound.ports import AudioAdapterError, RouteRuntimeResource, RouteRuntimeState
 
@@ -19,6 +25,7 @@ class _OwnedLRRoute:
     sink_name: str
     destinations: tuple[str, str]
     resources: tuple[RouteRuntimeResource, ...]
+    delays: tuple[DelayMilliseconds, DelayMilliseconds]
     stopped: bool = False
 
 
@@ -45,7 +52,7 @@ class PipeWireLRRouteMixin(PipeWireStreamInspectionMixin):
             return super().get_route_status(handle)
         if route.stopped:
             return RouteStatus.STOPPED
-        return self._inspect_lr(route.sink_name, route.destinations, route.resources)
+        return self._inspect_lr(route.sink_name, route.destinations, route.resources, route.delays)
 
     def stop_route(self, handle: RouteHandle) -> None:
         """Stop only preflighted exact L/R resources or delegate mono ownership."""
@@ -54,7 +61,7 @@ class PipeWireLRRouteMixin(PipeWireStreamInspectionMixin):
             return super().stop_route(handle)
         if route.stopped:
             return
-        self._stop_lr(route.sink_name, route.destinations, route.resources)
+        self._stop_lr(route.sink_name, route.destinations, route.resources, route.delays)
         route.stopped = True
 
     def export_route_state(self, handle: RouteHandle) -> RouteRuntimeState:
@@ -69,6 +76,7 @@ class PipeWireLRRouteMixin(PipeWireStreamInspectionMixin):
             module_id=None,
             mode="lr",
             resources=route.resources,
+            delays=route.delays,
         )
 
     def inspect_route_state(self, state: RouteRuntimeState) -> RouteStatus:
@@ -76,8 +84,12 @@ class PipeWireLRRouteMixin(PipeWireStreamInspectionMixin):
         if state.mode != "lr":
             return super().inspect_route_state(state)
         self._validate_runtime_state(state)
-        self._canonical_resources(state.sink_name, state.destinations, state.resources)
-        return self._inspect_lr(state.sink_name, state.destinations, state.resources)
+        self._canonical_resources(
+            state.sink_name, state.destinations, state.resources, state.delays
+        )
+        return self._inspect_lr(
+            state.sink_name, state.destinations, state.resources, state.delays
+        )
 
     def restore_route_state(self, state: RouteRuntimeState) -> RouteHandle:
         """Adopt exact remaining L/R resources for safe cleanup recovery."""
@@ -85,7 +97,7 @@ class PipeWireLRRouteMixin(PipeWireStreamInspectionMixin):
             return super().restore_route_state(state)
         self._validate_runtime_state(state)
         canonical = self._canonical_resources(
-            state.sink_name, state.destinations, state.resources
+            state.sink_name, state.destinations, state.resources, state.delays
         )
         exact = self._resolve_rows(self._all_module_rows(), canonical)
         if not exact:
@@ -93,7 +105,7 @@ class PipeWireLRRouteMixin(PipeWireStreamInspectionMixin):
         handle = RouteHandle(state.handle)
         owned = tuple(RouteRuntimeResource(row[0], row[1], row[2]) for row in exact)
         self._owned_lr_routes[handle.value] = _OwnedLRRoute(
-            handle, state.sink_name, state.destinations, owned
+            handle, state.sink_name, state.destinations, owned, state.delays
         )
         return handle
 
@@ -110,7 +122,7 @@ class PipeWireLRRouteMixin(PipeWireStreamInspectionMixin):
         default_before = self._get_default_sink()
         loaded: list[RouteRuntimeResource] = []
         try:
-            for module_name, argv in self._lr_specs(sink_name, destinations):
+            for module_name, argv in self._lr_specs(sink_name, destinations, request.delays):
                 result = self._run_command(
                     ["pactl", "load-module", module_name, *argv],
                     "Could not load L/R route module",
@@ -121,10 +133,12 @@ class PipeWireLRRouteMixin(PipeWireStreamInspectionMixin):
                     )
                 )
             self._wait_for_lr_materialized(
-                sink_name, destinations, tuple(loaded), default_before
+                sink_name, destinations, tuple(loaded), default_before, request.delays
             )
         except Exception as error:
-            cleanup_error = self._reconcile_lr(sink_name, destinations, tuple(loaded))
+            cleanup_error = self._reconcile_lr(
+                sink_name, destinations, tuple(loaded), request.delays
+            )
             if cleanup_error is not None:
                 raise cleanup_error from error
             if isinstance(error, AudioAdapterError):
@@ -132,7 +146,7 @@ class PipeWireLRRouteMixin(PipeWireStreamInspectionMixin):
             raise AudioAdapterError("Could not start L/R route safely.") from error
         handle = RouteHandle(f"dual_jbl_sound_route_{secrets.token_hex(8)}")
         self._owned_lr_routes[handle.value] = _OwnedLRRoute(
-            handle, sink_name, destinations, tuple(loaded)
+            handle, sink_name, destinations, tuple(loaded), request.delays
         )
         return handle
 
@@ -149,7 +163,12 @@ class PipeWireLRRouteMixin(PipeWireStreamInspectionMixin):
 
     @staticmethod
     def _lr_specs(
-        sink_name: str, destinations: tuple[str, str]
+        sink_name: str,
+        destinations: tuple[str, str],
+        delays: tuple[DelayMilliseconds, DelayMilliseconds] = (
+            DelayMilliseconds(0),
+            DelayMilliseconds(0),
+        ),
     ) -> tuple[tuple[str, tuple[str, ...]], ...]:
         """Build the null sink and two fixed-target loopback argv tuples."""
         def loopback(position: str, destination: str) -> tuple[str, ...]:
@@ -162,13 +181,25 @@ class PipeWireLRRouteMixin(PipeWireStreamInspectionMixin):
                 'stream.dont-remix=true node.dont-fallback=true"',
                 'sink_input_properties="audio.position=[MONO] node.dont-fallback=true"',
             )
-        return (
+        specs = (
             (
                 "module-null-sink",
                 (f"sink_name={sink_name}", "channels=2", "channel_map=front-left,front-right"),
             ),
             ("module-loopback", loopback("FL", destinations[0])),
             ("module-loopback", loopback("FR", destinations[1])),
+        )
+        return tuple(
+            (
+                name,
+                args
+                + (
+                    (f"latency_msec={delays[index - 1].value}",)
+                    if index and delays[index - 1].value
+                    else ()
+                ),
+            )
+            for index, (name, args) in enumerate(specs)
         )
 
     def _wait_for_lr_materialized(
@@ -177,10 +208,14 @@ class PipeWireLRRouteMixin(PipeWireStreamInspectionMixin):
         destinations: tuple[str, str],
         resources: tuple[RouteRuntimeResource, ...],
         default_before: str,
+        delays: tuple[DelayMilliseconds, DelayMilliseconds],
     ) -> None:
         """Poll until all modules, targets, streams, and default state are correct."""
         for attempt in range(self._poll_attempts):
-            if self._inspect_lr(sink_name, destinations, resources) is RouteStatus.ACTIVE:
+            if (
+                self._inspect_lr(sink_name, destinations, resources, delays)
+                is RouteStatus.ACTIVE
+            ):
                 if self._get_default_sink() == default_before:
                     return
                 raise AudioAdapterError(
@@ -195,9 +230,13 @@ class PipeWireLRRouteMixin(PipeWireStreamInspectionMixin):
         sink_name: str,
         destinations: tuple[str, str],
         resources: tuple[RouteRuntimeResource, ...] = (),
+        delays: tuple[DelayMilliseconds, DelayMilliseconds] = (
+            DelayMilliseconds(0),
+            DelayMilliseconds(0),
+        ),
     ) -> RouteStatus:
         """Observe the complete graph and both loopback stream endpoints."""
-        canonical = self._canonical_resources(sink_name, destinations, resources)
+        canonical = self._canonical_resources(sink_name, destinations, resources, delays)
         module_rows = self._all_module_rows()
         exact = self._resolve_rows(module_rows, canonical)
         token_rows = [row for row in module_rows if sink_name in row[2]]
@@ -226,9 +265,13 @@ class PipeWireLRRouteMixin(PipeWireStreamInspectionMixin):
         sink_name: str,
         destinations: tuple[str, str],
         resources: tuple[RouteRuntimeResource, ...] = (),
+        delays: tuple[DelayMilliseconds, DelayMilliseconds] = (
+            DelayMilliseconds(0),
+            DelayMilliseconds(0),
+        ),
     ) -> None:
         """Preflight and unload only exact remaining graph modules in reverse order."""
-        canonical = self._canonical_resources(sink_name, destinations, resources)
+        canonical = self._canonical_resources(sink_name, destinations, resources, delays)
         rows = self._all_module_rows()
         exact = self._resolve_rows(rows, canonical)
         token_rows = [row for row in rows if sink_name in row[2]]
@@ -253,9 +296,10 @@ class PipeWireLRRouteMixin(PipeWireStreamInspectionMixin):
         sink_name: str,
         destinations: tuple[str, str],
         known: tuple[RouteRuntimeResource, ...],
+        delays: tuple[DelayMilliseconds, DelayMilliseconds],
     ) -> AudioAdapterError | None:
         """Reconcile by canonical arguments even when load output was unusable."""
-        canonical = self._canonical_resources(sink_name, destinations, ())
+        canonical = self._canonical_resources(sink_name, destinations, (), delays)
         known_ids = {
             (resource.module_name, resource.arguments): resource.module_id
             for resource in known
@@ -333,11 +377,12 @@ class PipeWireLRRouteMixin(PipeWireStreamInspectionMixin):
         sink_name: str,
         destinations: tuple[str, str],
         resources: tuple[RouteRuntimeResource, ...],
+        delays: tuple[DelayMilliseconds, DelayMilliseconds],
     ) -> tuple[RouteRuntimeResource, ...]:
         """Derive and validate the only accepted three-role plan."""
         canonical = tuple(
             RouteRuntimeResource(None, module_name, " ".join(argv))
-            for module_name, argv in self._lr_specs(sink_name, destinations)
+            for module_name, argv in self._lr_specs(sink_name, destinations, delays)
         )
         supplied = [(item.module_name, item.arguments) for item in resources]
         expected = [(item.module_name, item.arguments) for item in canonical]

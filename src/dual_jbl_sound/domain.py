@@ -34,6 +34,34 @@ class VolumePercent:
             raise ValueError("Volume percentage must be an integer from 0 to 100.")
 
 
+@dataclass(frozen=True)
+class DelayMilliseconds:
+    """Represent one bounded non-negative fixed route delay request."""
+
+    value: int
+
+    def __post_init__(self) -> None:
+        """Reject booleans, non-integers, negatives, and excessive delays."""
+        if type(self.value) is not int or not 0 <= self.value <= 1000:
+            raise ValueError("Route delay must be an integer from 0 to 1000 ms.")
+
+
+def normalize_route_delays(
+    values: object, mode: RouteMode
+) -> tuple[DelayMilliseconds, DelayMilliseconds]:
+    """Normalize and validate the ordered delays for one route mode."""
+    raw_values = tuple(values)  # type: ignore[arg-type]
+    if len(raw_values) != 2:
+        raise ValueError("Route requires exactly two delay values.")
+    delays = tuple(
+        value if isinstance(value, DelayMilliseconds) else DelayMilliseconds(value)
+        for value in raw_values
+    )
+    if mode is RouteMode.MONO and any(delay.value for delay in delays):
+        raise ValueError("Mono routes do not support a non-zero delay.")
+    return delays
+
+
 class RouteStatus(StrEnum):
     """Represent the minimum observable lifecycle state of a route."""
 
@@ -69,6 +97,9 @@ class RouteRequest:
 
     destinations: tuple[AudioOutput, AudioOutput]
     mode: RouteMode
+    delays: tuple[DelayMilliseconds, DelayMilliseconds] = field(
+        default_factory=lambda: (DelayMilliseconds(0), DelayMilliseconds(0))
+    )
 
     def __post_init__(self) -> None:
         """Normalize valid modes and freeze destinations before validation."""
@@ -82,6 +113,11 @@ class RouteRequest:
                 f"Unsupported route mode: {self.mode!r}. Use 'mono' or 'lr'."
             ) from error
         object.__setattr__(self, "mode", mode)
+        try:
+            delays = normalize_route_delays(self.delays, mode)
+        except (TypeError, ValueError) as error:
+            raise InvalidRouteError("Route delays must be integers from 0 to 1000 ms.") from error
+        object.__setattr__(self, "delays", delays)
         identities = [output.identity for output in self.destinations]
         if len(set(identities)) != 2:
             raise InvalidRouteError("Route destinations must have distinct identities.")

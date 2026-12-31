@@ -62,7 +62,7 @@ class PipeWireVolumeMixin:
     def _volume_stream(self, route, role: RouteOutputRole) -> tuple[int, dict[str, Any]]:
         """Resolve one unique sink-input by loopback owner and observed destination."""
         resources = self._canonical_resources(
-            route.sink_name, route.destinations, route.resources
+            route.sink_name, route.destinations, route.resources, route.delays
         )
         loopback = resources[1 if role is RouteOutputRole.A else 2]
         if loopback.module_id is None:

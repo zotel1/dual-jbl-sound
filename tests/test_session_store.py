@@ -39,6 +39,20 @@ def test_store_roundtrip_is_atomic_and_private(tmp_path: Path):
     assert store.record_path.stat().st_mode & 0o777 == 0o600
 
 
+def test_store_restores_legacy_record_without_delay_fields(tmp_path: Path):
+    """Treat absent delay fields as zero without discarding an active record."""
+    store = SessionStore(tmp_path / "runtime")
+    store._ensure_directory()
+    payload = _record().to_dict()
+    payload.pop("delays")
+    store.record_path.write_text(json.dumps(payload))
+    store.record_path.chmod(0o600)
+
+    record = store.load()
+    assert record is not None
+    assert tuple(delay.value for delay in record.delays) == (0, 0)
+
+
 def test_store_rejects_mixed_mono_and_lr_state():
     """Reject resources on mono records and a module ID on L/R records."""
     resource = SessionResource(41, "module-loopback", "source=one sink=two")

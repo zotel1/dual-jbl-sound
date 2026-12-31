@@ -198,20 +198,20 @@ open for later validation.
 
 ## F02 sequence
 
-1. **F02-001 — volume contracts:** implemented and validated virtually; model
+1. **F02-001 — volume contracts:** integrated and validated virtually; model
    per-output volume, validate bounds and read/change operations, and keep
    changes acotados to owned routes rather than global defaults.
-2. **F02-002 — secure volume persistence/CLI:** implemented locally and pending
-   review; expose explicit stream-volume commands and named A/B profiles without
+2. **F02-002 — secure volume persistence/CLI:** integrated; expose explicit
+   stream-volume commands and named A/B profiles without
    changing the legacy config or applying profiles automatically.
-3. **F02-003 — fixed L/R delay:** implemented locally and pending review;
+3. **F02-003 — fixed L/R delay:** integrated;
    persist bounded per-role creation delays without presenting them as measured
    offsets or synchronization.
-4. **F02-004 — authorized physical validation:** measure with reference devices,
-   document uncertainty, and close only what the evidence supports.
+4. **F02-004 — physical validation handoff:** an authorized microphone baseline
+   was inconclusive; controlled retest and physical acceptance remain open.
 
-F02-004 onward requires separate authorization before implementation or
-physical tests.
+F03 requires separate authorization. F02 physical acceptance remains open and
+must not be inferred from software or virtual tests.
 
 ## DJ-F02-001 route volume scope
 
@@ -224,8 +224,8 @@ commands, or persistent profiles. The ownership check is deliberately
 fail-closed, but a sequence of pactl observations and mutation is not atomic;
 stream replacement races are detected where possible and reported safely.
 
-F02-001 is integrated in the current base. F02-002 adds the CLI/profile layer
-and remains pending review. Dot validated the operation in a private
+F02-001 and F02-002 are integrated in the current base. Dot validated the
+operation in a private
 PipeWire 1.4.2/WirePlumber 0.5.8 virtual-only session: `start lr` and
 `status ACTIVE` succeeded, and fresh-process `RouteSessionManager` reads and
 writes changed A and B independently (100/100, 50/100, 0/100, 100/50) while
@@ -288,6 +288,17 @@ sinks RUNNING, and stop cleaned the route. No physical audibility, acoustic
 desynchronization measurement, synchronization guarantee, or JBL validation
 was established; F02-004 remains the physical evaluation/closure phase.
 
+## F02-004 deferred acoustic procedure
+
+Repeat only with Cristian's approval in a quiet, controlled environment: obtain
+consent, keep the devices equidistant from (not touching) the microphone, and
+capture a brief signal in RAM before discarding it. Verify signal-to-noise and
+that every event is detectable, repeat the 0/0 baseline, delay only the faster
+output, and measure residual offset several times, including after reconnection
+if separately authorized. Verify per-output route volume without changing
+master volume. Report measurement resolution and uncertainty; do not infer
+latency or synchronization when the signal quality is insufficient.
+
 ## F10 boundary
 
 F10 is future packaging work. It includes an executable named
@@ -300,7 +311,7 @@ F10 is implemented by this handoff.
 
 ## Validation performed for this change
 
-- Git base refreshed from `origin/dev` at `1dfa3a45105f4f79dfa7f6cd06d37117b0893605`.
+- Git base refreshed from `origin/dev` at `40b441c0682c29f641e172df2224647cabe0f451`.
 - F00 integrated baseline: 13 tests and Ruff passed in the refreshed `.venv`.
 - F01-001: `.venv/bin/python -m pytest -q` passed with 30 tests, and
   `.venv/bin/ruff check .` passed.
@@ -311,6 +322,11 @@ F10 is implemented by this handoff.
 - F01-004/F01-005: `.venv/bin/python -m pytest -q` passed with 113 tests, and
   `.venv/bin/ruff check .` passed. Special-file rejection includes FIFO
   records and lock paths without blocking. `git diff --check` passed.
+- F02-001/F02-002/F02-003: 184 tests, Ruff, and the 400-line file limit passed
+  on the integrated baseline. This handoff changes documentation only.
+- F02-004 microphone baseline: the five-event acoustic criterion was not met;
+  no offset or compensation was inferred and the RAM-only recording was
+  discarded. Route teardown and status cleanup passed.
 - `git diff --check` passed. No new dependency or system change is part of the
   task.
 - Dot's live route validation passed with the authorized substitute devices;
@@ -319,6 +335,6 @@ F10 is implemented by this handoff.
 
 ## Owner next action
 
-Review F02-001, F02-002, and this F02-003 fixed-delay implementation on the
-integrated `dev`/`main` trees. Approve or reject F02-003 before authorizing
-F02-004.
+Review the F02-004 handoff on the integrated `dev`/`main` trees. Keep physical
+acceptance open until a controlled acoustic retest is approved and produces
+repeatable evidence. F03 requires separate authorization.

@@ -347,3 +347,9 @@ The substitute-device result is software transport evidence only. JBL physical
 validation, acoustic synchronization, latency measurement, and application
 routing remain pending and require explicit authorization where system or
 hardware changes are involved.
+
+## Unreleased — DJ-F03-011 findings
+
+- Recorded the experimental stereo-loopback mono candidate as NO-GO for product
+  promotion after physical comparison; the original combine-sink mono route
+  remains the supported implementation.

@@ -197,3 +197,17 @@ hold the private route lock only for short observations; playback does not hold
 that lock indefinitely. The concrete graph adapter parses bounded `pw-dump`
 JSON, binds stream ownership to the Popen PID, and uses only freshly observed
 numeric ports for `pw-link`.
+
+## D-024 — Do not promote the experimental stereo-loopback mono graph
+
+The DJ-F03-011 candidate remains preserved on its feature branch but is not
+accepted for product use. Its virtual graph, ownership checks, channel mapping,
+and cleanup passed isolated audit, yet the authorized physical comparison was
+negative: the user heard only the Sony substitute on the experimental route,
+while a direct G435 control and a later original combine-sink control were
+heard successfully on both relevant outputs.
+
+Digital RMS similarity is insufficient to overturn the result because it does
+not establish acoustic continuity or identify the fault. The production mono
+default therefore remains `module-combine-sink`; no experimental code is to be
+merged or made user-facing without a new owner-approved investigation.

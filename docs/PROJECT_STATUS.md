@@ -643,3 +643,26 @@ The 0700 directory and 0600 record permissions were confirmed.
 This proves the CLI software lifecycle on the tested host, not physical
 audibility or acoustic synchronization. JBL reference-device compatibility
 remains pending; private identifiers are omitted.
+
+## DJ-F03-011 experimental mono topology — NO-GO
+
+The experimental candidate from commits `01018c5` and `acd3e56` is retained only
+on its feature branch and is not integrated into `dev` or `main`. It remains an
+opt-in stereo null-sink plus two stereo-loopback graph; the production mono
+`module-combine-sink` route is unchanged.
+
+Independent audit found the candidate structurally sound in an isolated
+PipeWire policy session: ACTIVE lifecycle, exact FL/FR endpoints, exact
+`pulse.module.id` ownership, no-fallback/no-reconnect flags, digital 440/880 Hz
+channel mapping to both destinations, clean STOPPED teardown, and unchanged
+default sink. The candidate passed 307 tests, Ruff, formatting, diff checks, and
+the 400-line limit on its branch.
+
+Physical validation on Debian with PipeWire 1.4.2, WirePlumber 0.5.8, BlueZ
+5.84, Logitech G435, and Sony WH-CH520 found the candidate unsuitable: during
+the 60-second test the user heard only the Sony output. A direct G435 control
+with the same type of synthetic signal was heard without interruption. A later
+combine-sink control was heard on both devices. Digital RMS checks did not show
+an inherent gain difference, but they did not establish acoustic continuity or
+root cause. The candidate is therefore NO-GO for promotion; preserve it for
+reference and continue with the original combine route.

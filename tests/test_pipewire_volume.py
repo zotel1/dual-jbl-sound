@@ -24,6 +24,9 @@ class VolumeRunner(StatefulRunner):
         self.readback_mismatch = False
         self.duplicate_streams = False
         self.set_error = False
+        self.invalid_volume = False
+        self.volume_payload: dict[str, object] | None = None
+        self.after_set = None
 
     def __call__(self, args: list[str], **kwargs):
         """Implement only the playback volume command in addition to pactl reads."""
@@ -33,6 +36,8 @@ class VolumeRunner(StatefulRunner):
                 return self._completed(args, returncode=1)
             if not self.readback_mismatch:
                 self.volumes[int(args[2])] = int(args[3].removesuffix("%"))
+            if self.after_set is not None:
+                self.after_set()
             return self._completed(args)
         result = super().__call__(args, **kwargs)
         if args == ["pactl", "-f", "json", "list", "sink-inputs"]:
@@ -47,6 +52,10 @@ class VolumeRunner(StatefulRunner):
                     "front-left": {"value": value},
                     "front-right": {"value": value},
                 }
+                if self.invalid_volume:
+                    row["has_volume"] = False
+                if self.volume_payload is not None:
+                    row["volume"] = self.volume_payload
             if self.duplicate_streams:
                 rows = rows + rows[:1]
             result = self._completed(args, stdout=json.dumps(rows))
@@ -143,6 +152,51 @@ def test_volume_command_failure_is_typed_and_scoped():
     with pytest.raises(AudioAdapterError, match="status 1"):
         adapter.set_route_output_volume(handle, RouteOutputRole.B, VolumePercent(40))
     assert not any(call[1] == "set-sink-volume" for call in runner.calls)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"front-left": {"value": 65537}},
+        {"front-left": {"value_percent": -0.4}},
+        {"front-left": {"value_percent": 100.4}},
+        {"front-left": {"value": 32768, "value_percent": 100}},
+        {"front-left": {"unexpected": 1}},
+    ],
+)
+def test_invalid_current_volume_is_rejected_before_set(payload):
+    """Reject invalid or inconsistent observations without mutating a stream."""
+    runner = VolumeRunner()
+    adapter = _adapter(runner)
+    handle = adapter.start_route(_request(RouteMode.LR))
+    runner.volume_payload = payload
+
+    with pytest.raises(AudioAdapterError):
+        adapter.set_route_output_volume(handle, RouteOutputRole.A, VolumePercent(40))
+    assert not any(call[1] == "set-sink-input-volume" for call in runner.calls)
+
+
+def test_non_writable_current_volume_is_rejected_before_set():
+    """Reject a stream that explicitly reports volume as unavailable."""
+    runner = VolumeRunner()
+    adapter = _adapter(runner)
+    handle = adapter.start_route(_request(RouteMode.LR))
+    runner.invalid_volume = True
+
+    with pytest.raises(AudioAdapterError, match="not writable"):
+        adapter.set_route_output_volume(handle, RouteOutputRole.A, VolumePercent(40))
+    assert not any(call[1] == "set-sink-input-volume" for call in runner.calls)
+
+
+def test_route_must_remain_active_after_volume_readback():
+    """Do not report success when the route disappears during readback."""
+    runner = VolumeRunner()
+    adapter = _adapter(runner)
+    handle = adapter.start_route(_request(RouteMode.LR))
+    runner.after_set = lambda: setattr(adapter._owned_lr_routes[handle.value], "stopped", True)
+
+    with pytest.raises(AudioAdapterError, match="active"):
+        adapter.set_route_output_volume(handle, RouteOutputRole.A, VolumePercent(40))
 
 
 def test_session_manager_holds_lock_for_cross_process_volume(tmp_path):

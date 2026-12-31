@@ -28,7 +28,8 @@ class PipeWireVolumeMixin:
         if not isinstance(volume, VolumePercent):
             raise AudioAdapterError("Route volume must be a VolumePercent value.")
         route, role = self._volume_route(handle, role)
-        index, _ = self._volume_stream(route, role)
+        index, current = self._volume_stream(route, role)
+        self._read_volume(current)
         self._run_command(
             ["pactl", "set-sink-input-volume", str(index), f"{volume.value}%"],
             "Could not set route playback volume",
@@ -37,6 +38,7 @@ class PipeWireVolumeMixin:
         if readback_index != index:
             raise AudioAdapterError("Route playback stream changed during volume update.")
         readback = self._read_volume(observed)
+        self._volume_route(handle, role)
         if readback != volume:
             raise AudioAdapterError("Route playback volume readback did not match the target.")
         return readback
@@ -105,7 +107,14 @@ class PipeWireVolumeMixin:
         for entry in entries:
             if isinstance(entry, dict):
                 if "value_percent" in entry:
-                    values.append(PipeWireVolumeMixin._percent(entry["value_percent"]))
+                    percent = PipeWireVolumeMixin._percent(entry["value_percent"])
+                    if "value" in entry:
+                        raw_percent = PipeWireVolumeMixin._pulse_value(entry["value"])
+                        if raw_percent != percent:
+                            raise AudioAdapterError(
+                                "Route playback volume representations disagree."
+                            )
+                    values.append(percent)
                 elif "value" in entry:
                     values.append(PipeWireVolumeMixin._pulse_value(entry["value"]))
                 else:
@@ -136,13 +145,14 @@ class PipeWireVolumeMixin:
             isinstance(value, bool)
             or not isinstance(value, (int, float))
             or not math.isfinite(value)
+            or not 0 <= value <= 100
         ):
             raise AudioAdapterError("Route playback volume percentage is invalid.")
         return round(value)
 
     @staticmethod
     def _pulse_value(value: Any) -> int:
-        """Convert a Pulse linear value or already-normalized percentage."""
+        """Convert a bounded raw Pulse value to a percentage."""
         if (
             isinstance(value, bool)
             or not isinstance(value, (int, float))

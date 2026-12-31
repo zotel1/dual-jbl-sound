@@ -130,10 +130,34 @@
 - A separate direct local-route control remained continuous for 15 seconds on
   both substitute A2DP outputs; it bypassed AirPlay and the supervisor and is
   therefore only a control, not an AirPlay acceptance result.
+- A later authorized physical AirPlay retest with stream-local 300 ms latency
+  reached nominal delivery with only occasional reported interruptions, but
+  continuous playback and synchronization remain unproven.
 
-- Documented the third authorized physical AirPlay retest with stream-local
-  300 ms latency: delivery reached nominal rate with only occasional reported
-  interruptions, but continuous playback and synchronization remain unproven.
+## Unreleased — DJ-F03-007
+
+### Added
+
+- Optional in-memory PCM jitter aggregates with injectable monotonic clock,
+  bounded queue occupancy, producer/consumer bytes, producer queue-full waits,
+  startup/post-start consumer waits, and separate total-write versus observed
+  capacity-wait durations. Immediate output readiness is not called
+  backpressure.
+
+### Limits
+
+- No samples, endpoint identities, stderr, or per-block logs are retained. The
+  isolated 60-second comparison was completed only in a private virtual
+  PipeWire/WirePlumber session. Its aggregates locate observable waiting stages
+  but do not distinguish intentional receiver idle from packet loss or
+  attribute a cause to network, Bluetooth, or acoustics.
+- The continuous 300 ms run transferred exactly 10,588,160 bytes in 60.024 s;
+  controlled 300/500 ms pause runs preserved exact byte counts and showed
+  estimated digital monitor gaps up to 460/420 ms respectively. These 10 ms-bin
+  RAM-monitor estimates are not acoustic measurements, do not establish that
+  500 ms is globally better, and do not close physical AirPlay acceptance.
+- All isolated runs cleaned up their resources and preserved STOPPED/default
+  state. Real AirPlay and physical validation remain separate work.
 
 ## Unreleased — DJ-F02-003
 

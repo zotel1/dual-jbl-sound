@@ -168,6 +168,35 @@ and the default output. This isolates the current AirPlay feeder/receiver path
 as the remaining performance focus, without proving synchronization or a
 single root cause.
 
+DJ-F03-007 adds optional in-memory diagnostics only: producer/consumer bytes,
+producer read timing, producer queue-full waits, startup versus post-start
+consumer waits, empty polls/episodes, queue occupancy/dequeue totals, and
+consumer write timing plus observed capacity waits, and current queue
+occupancy. A readiness check that is immediately ready is not counted as
+backpressure. Empty polls/episodes are only recorded while waiting for active
+input; EOF, error, and cancellation are not starvation events. The clock is
+injectable for deterministic measurement tests, not for fail-closed timeouts or
+health checks. No samples, endpoint identities, stderr, or per-block logs are
+retained. These aggregates locate where waiting occurred, but cannot tell
+intentional receiver idle from packet loss or prove acoustic gaps. Dot completed
+the isolated comparison in a private PipeWire/WirePlumber session with two null
+sinks and synthetic 44.1 kHz S16LE stereo PCM. The continuous 300 ms run had
+60.024 s of nominal PCM duration and transferred exactly 10,588,160 bytes
+through the PCM input and bridge output; digital monitors measured gaps
+separately. Post-start queue waits and empty events were zero. Maximum producer
+read was 55 ms, write-capacity wait 58 ms, and only an initial estimated 100 ms
+digital-monitor gap appeared. With controlled 150 ms and 800 ms pauses (0.950 s
+total), 300 ms produced 782 ms maximum producer read, 194 ms post-start queue
+wait, 3 empty polls in 1 episode, 30 ms write-capacity wait, and 460 ms maximum
+estimated monitor gap. The 500 ms run produced 767 ms, 201 ms, 4 polls in 1
+episode, 21 ms, and 420 ms, respectively; both retained exact byte counts.
+
+This was a private virtual/RAM-monitor test, not AirPlay, Bluetooth, acoustic,
+microphone, or hardware validation. Gap estimates use 10 ms digital bins and
+cannot identify a root cause or establish that 500 ms is globally better. All
+resources were cleaned up and STOPPED/default state was preserved. Real AirPlay
+testing and physical acceptance remain separately authorized work.
+
 ## Verified repository state
 
 - F01-005 is integrated in `dev` at `1dfa3a45105f4f79dfa7f6cd06d37117b0893605`

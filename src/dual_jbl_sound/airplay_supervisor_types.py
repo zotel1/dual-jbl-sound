@@ -3,3 +3,7 @@
 
 class AirPlaySupervisorError(RuntimeError):
     """Represent a safe receiver supervisor or containment failure."""
+
+
+class AirPlaySupervisorCancelled(AirPlaySupervisorError):
+    """Represent an explicit, planned cancellation of a receiver session."""

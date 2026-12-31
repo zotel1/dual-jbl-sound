@@ -357,6 +357,67 @@ pause, but does not identify a scheduling, resampling, receiver, network,
 Bluetooth, or acoustic root cause. Real AirPlay and physical acceptance remain
 separate authorized work.
 
+### DJ-F03-008 physical-diagnostics harness
+
+`tools/airplay_physical_diagnostics.py` is an unprivileged, injected harness
+for a future physical trial. Its live API requires an injected object
+implementing `NftContainmentGate`; for a real run, the caller must construct a
+wrapper that verifies a fresh root-owned nft/network snapshot before returning
+true. The repository does not create that root wrapper or provide a bypass:
+there is no sudo, nft mutation, or fallback gate. A separate injected session
+scope check must prove an exclusive private XDG state directory. The harness
+discovers outputs, selects only exact display names, checks both selected
+outputs for `device.api=bluez5` and `api.bluez5.profile=a2dp-sink`, starts a
+mono route by default (L/R is explicit) through `RouteSessionManager`, and
+requires a free session before mutation.
+
+The injected supervisor factory receives the exact owned `BridgeTarget`, an
+aggregate `PcmStreamDiagnostics`, a 300/500 ms stream-local latency, and one
+random password that the caller can pass into the existing private Shairport
+configuration. The password is displayed only through the injected terminal
+callback and is never logged or persisted by the harness. Numeric samples with
+relative timestamps and input/output deltas are sampled every 2–5 seconds;
+PCM, raw logs, addresses, and identities are not stored. Cancellation,
+failure, zero-input, and early-EOF outcomes are reported separately; only a
+full capture window with output is marked completed, and receiver failures do
+not claim cleanup success. Cleanup uses
+`RouteSessionManager.stop_owned()` under the session lock and only the route
+captured by this harness, then verifies the default sink is unchanged. A
+supervisor that does not terminate is not reported as clean; an external
+operator must clean its process group before removing the guard.
+
+The command-line entry point intentionally supports only `--dry-run`; live
+execution requires dependency injection so an operator cannot bypass the
+containment gate. No receiver, audio, network, hardware, microphone, or host
+firewall test is automated by the repository for F03-008. A future trial should use a user-provided
+or synthetic source, 60 seconds at 300 ms first, 500 ms only for comparison,
+manual cut markers, and a separate local-route control.
+
+Cristian later authorized and completed one real hotspot trial on commit
+`8d2e78f`, using the official Debian Shairport Sync 4.3.7-1 archive and
+temporarily extracted dependencies whose hashes were verified; nothing was
+installed. The owner manually operated a temporary nftables guard restricted
+to the authorized phone peer and test ports, with a fresh root-owned snapshot
+revalidated by the gate. With G435 and WH-CH520 substitutes in mono at 300 ms,
+the first attempt produced no PCM and was safely stopped. A second attempt
+completed the 60-second capture after the owner supplied a compliant temporary
+password: 10,960,896 input bytes, 10,895,360 output bytes, 43 numeric samples,
+and approximately 176,400 B/s steady flow. The remaining 65,536 bytes were
+prefetch data at planned cancellation. Receiver, route, guard, and default
+state were cleaned and preserved. The owner heard both outputs with less
+invasive but still present brief cuts; this is not synchronization, acoustic
+latency, or root-cause proof. No microphone or recording was used, and no
+private addresses, credentials, raw logs, or identities are recorded here.
+Post-start samples consistently showed 65,536 bytes current/high-water, zero
+queue waits, and zero empty polls or episodes. Producer reads reached 0.857 ms
+maximum; full-queue backpressure was 61.586 s over 784 waits. Output-capacity
+waiting totaled 7.722 s over 374 waits, with 0.152 s maximum total write time.
+These are normal observable backpressure metrics, not proof of audible gaps or
+cause; the source may already contain gaps or silence. They rule out observed
+prefetch starvation in this run only. No test listener, guard directory, or
+receiver process remained after stop. A 60-second local mono synthetic control
+is still pending explicit owner authorization.
+
 ## DJ-F02-001 route volume scope
 
 F02-001 is the first authorized F02 work unit. It adds only typed application

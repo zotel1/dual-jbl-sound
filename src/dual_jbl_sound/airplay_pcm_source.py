@@ -8,7 +8,10 @@ import time
 from collections.abc import Callable
 from typing import BinaryIO, Protocol
 
-from dual_jbl_sound.airplay_supervisor_types import AirPlaySupervisorError
+from dual_jbl_sound.airplay_supervisor_types import (
+    AirPlaySupervisorCancelled,
+    AirPlaySupervisorError,
+)
 
 
 class ReceiverPcmProcess(Protocol):
@@ -55,7 +58,7 @@ class ReceiverPcmSource:
             raise AirPlaySupervisorError("Receiver PCM read size is invalid.")
         self._drain_stderr()
         if self._cancelled():
-            raise AirPlaySupervisorError("AirPlay receiver was cancelled.")
+            raise AirPlaySupervisorCancelled("AirPlay receiver was cancelled.")
         buffer = bytearray()
         capacity = min(size, self._BATCH_BYTES)
         if self._prefix:
@@ -69,10 +72,10 @@ class ReceiverPcmSource:
         while True:
             self._drain_stderr()
             if self._cancelled():
-                raise AirPlaySupervisorError("AirPlay receiver was cancelled.")
+                raise AirPlaySupervisorCancelled("AirPlay receiver was cancelled.")
             remaining = deadline - time.monotonic()
-            timeout = self._poll_interval if not buffer else min(
-                self._poll_interval, max(0, remaining)
+            timeout = (
+                self._poll_interval if not buffer else min(self._poll_interval, max(0, remaining))
             )
             ready, _, _ = select.select([descriptor], [], [], timeout)
             if not ready:

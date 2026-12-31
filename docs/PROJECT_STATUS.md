@@ -2,7 +2,7 @@
 
 ## Current phase
 
-**F03-002 — AirPlay receiver plan: no runtime.** F00-001 through
+**F03-003 — owned PCM bridge contract: no system runtime.** F00-001 through
 F00-004 and F01-001 through F01-005 are integrated in `dev`. The local CLI now
 supports discovery, mono duplication, L/R channel routing, status, stop, and
 private cross-process recovery. F02-001 route-stream volume is integrated; F02-002 adds explicit CLI operations
@@ -25,8 +25,8 @@ candidate evidence, not an AirPlay 2 claim.
 The pure plan model validates a safe ASCII announcement name and interface,
 mandatory strong password, RTSP port 1024–65535, and bounded UDP base/range of 10–32 without overflow. Its allowlist renders stereo `stdout` output with Avahi and
 builds only `shairport-sync -c <private-config> -o stdout`; secrets never enter
-argv. No filesystem writer, supervisor, receiver, mDNS advertisement, network
-listener, or PipeWire bridge exists yet. The configured interface is not a
+argv. No filesystem writer, supervisor, receiver, mDNS advertisement, or network
+listener exists yet; the PipeWire bridge is foreground-only and not a receiver. The configured interface is not a
 listener or firewall boundary: Shairport Sync 4.3.7 binds wildcard sockets and
 uses `general.interface` only to limit mDNS advertisement. Containment must be
 verified before LAN advertisement.
@@ -35,6 +35,34 @@ The inspected PulseAudio backend accepts `pa.sink` but does not establish a
 no-fallback guarantee. F03-003 must therefore test a controlled stdout PCM
 bridge to an owned target, target loss, buffering, cleanup, and no fallback in
 isolated virtual audio before any trusted-LAN/iPhone validation.
+
+## DJ-F03-003 owned PCM bridge
+
+The bridge contract accepts only S16LE stereo frames at 44.1 kHz from a
+`BinaryIO` source and builds a fixed `pw-play` argv targeting the exact
+route-owned sink name, with `node.dont-reconnect=true` and
+`node.dont-fallback=true`. It validates an ACTIVE owned route before process
+creation, observes exact stream/sink ports and client PID/UID through the
+concrete graph adapter, waits for exactly two native FL/FR links, checks the
+graph before each write, and terminates its own process while verifying that
+its stream and links disappear on EOF, truncation, target loss, or failure.
+
+The concrete adapter uses bounded read-only `pw-dump` JSON inspection; it does
+not mutate links with `pw-link`. The `airplay bridge` command is a foreground
+stdin entrypoint. It does not create routes, open sockets, store audio, or
+start an AirPlay receiver.
+
+Dot's authorized isolated virtual validation on PipeWire 1.4.2 and
+WirePlumber 0.5.8 passed for both L/R and mono: synthetic 440/880 Hz stereo
+PCM reached the exact virtual destinations with the expected channel
+separation or duplication, the bridge exited cleanly, and owned resources
+were removed. Removing the private target caused a safe failure with no
+observed fallback to another sink; a later stop completed cleanly and the
+default remained unchanged. This is virtual PCM evidence only, not AirPlay,
+iPhone, LAN, physical audibility, synchronization, or JBL validation. A
+concurrent route stop can encounter the bridge's inspection lock; supervisors
+must stop the bridge before stopping its route. Atomicity against external
+changes is not claimed.
 
 ## Verified repository state
 

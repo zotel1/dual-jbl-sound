@@ -176,3 +176,24 @@ its `general.interface` setting limits the Avahi advertisement path, not the
 socket or firewall. A future supervisor must therefore verify containment and
 trusted-LAN policy separately. It must not auto-configure firewall rules or
 launch a LAN receiver based on the interface field alone.
+
+## D-022 — Bridge stdout through an explicitly observed owned graph
+
+The future AirPlay PCM path uses a raw S16LE stereo `pw-play` consumer with
+`--target=0` and explicit no-autoconnect/no-reconnect/no-fallback properties.
+The bridge may link only the two stream ports and two sink ports observed from
+the active owned route; it never resolves a default sink or accepts caller
+supplied numeric IDs. It checks route and graph ownership before each write and
+removes only its own links/process on failure. The current implementation includes the concrete `pw-dump`/`pw-link` adapter;
+only isolated virtual-audio validation remains. It never disconnects by stale
+IDs after process exit; links must disappear with the owned stream.
+
+## D-023 — Keep AirPlay PCM bridging foreground and stdin-only
+
+The user-facing bridge entrypoint is `airplay bridge`: it accepts raw PCM only
+from stdin and exits with the owned `pw-play` process. It does not accept file
+paths, start a receiver, create routes, or expose a daemon/API. Session checks
+hold the private route lock only for short observations; playback does not hold
+that lock indefinitely. The concrete graph adapter parses bounded `pw-dump`
+JSON, binds stream ownership to the Popen PID, and uses only freshly observed
+numeric ports for `pw-link`.

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — DJ-F03-003
+
+### Added
+
+- Added an owned PCM bridge contract and concrete PipeWire graph adapter for S16LE stereo stdout
+  input, exact observed ports, bounded streaming, target-loss detection, and
+  owned cleanup.
+
+### Limits
+
+- No live `pw-*` execution by Codex, route creation, audio storage, receiver
+  startup, network listener, or LAN/iPhone validation is included.
+
 ## Unreleased — DJ-F03-002
 
 ### Added
@@ -39,6 +52,24 @@
 - F02 software implementation is complete for L/R volume/profiles and requested
   fixed delay, but physical audibility, JBL reference validation, synchronization,
   and mono volume remain open.
+
+## Unreleased — DJ-F03-003
+
+### Added
+
+- Owned foreground PCM bridge using native `pw-play --target` routing to the
+  exact active sink, with bounded graph inspection, exact FL/FR link checks,
+  target-loss handling, and process-owned cleanup.
+- Recorded Dot's isolated virtual validation for L/R separation, mono stereo
+  duplication, and safe cleanup after target removal.
+
+### Limits
+
+- This validates virtual PCM routing only. It does not validate AirPlay,
+  iPhone/LAN operation, physical audibility, synchronization, or JBL devices.
+- Do not stop the route concurrently with bridge inspection; stop the bridge
+  first to avoid the session lock being occupied. No external-change
+  atomicity is claimed.
 
 ## Unreleased — DJ-F02-003
 

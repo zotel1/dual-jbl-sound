@@ -54,8 +54,8 @@ class SharedRunner:
         if args == ["pactl", "list", "short", "modules"]:
             lines = []
             for module_id, value in self.modules.items():
-                name, arguments = value if isinstance(value, tuple) else (
-                    "module-combine-sink", value
+                name, arguments = (
+                    value if isinstance(value, tuple) else ("module-combine-sink", value)
                 )
                 lines.append(f"{module_id}\t{name}\t{arguments}")
             return self._result(args, "\n".join(lines))
@@ -66,8 +66,8 @@ class SharedRunner:
             kind = args[-1]
             rows = []
             for module_id, value in self.modules.items():
-                name, arguments = value if isinstance(value, tuple) else (
-                    "module-combine-sink", value
+                name, arguments = (
+                    value if isinstance(value, tuple) else ("module-combine-sink", value)
                 )
                 if name != "module-loopback":
                     continue
@@ -85,11 +85,7 @@ class SharedRunner:
             module_id = 41 + len(self.modules)
             self.modules[module_id] = (module_name, arguments)
             sink_name = next(
-                (
-                    item.split("=", 1)[1]
-                    for item in args[3:]
-                    if item.startswith("sink_name=")
-                ),
+                (item.split("=", 1)[1] for item in args[3:] if item.startswith("sink_name=")),
                 None,
             )
             if sink_name is not None and module_name in {"module-combine-sink", "module-null-sink"}:
@@ -143,6 +139,30 @@ def test_start_status_stop_across_three_process_instances(tmp_path):
     assert not runner.modules
 
 
+def test_stop_owned_refuses_replaced_session(tmp_path):
+    """Never stop a replacement route through an old foreground ownership token."""
+    runner = SharedRunner()
+    manager = _manager(runner, tmp_path)
+    result = manager.start(RouteMode.MONO, "One", "Two")
+    expected = manager.bridge_target()
+    store = SessionStore(tmp_path)
+    store.save(
+        RouteSessionRecord(
+            phase="active",
+            sink_name="dual_jbl_sound_replacement",
+            handle="dual_jbl_sound_route_0123456789abcdef",
+            destinations=("one", "two"),
+            module_id=999,
+        )
+    )
+
+    with pytest.raises(RouteSessionError, match="ownership changed"):
+        manager.stop_owned(expected)
+
+    assert result.handle.value in expected.route_handle
+    assert 41 in runner.modules
+
+
 def test_start_rejects_second_route_without_mutating_adapter(tmp_path):
     """Prevent a second session from creating another virtual route."""
     runner = SharedRunner()
@@ -156,13 +176,7 @@ def test_start_rejects_second_route_without_mutating_adapter(tmp_path):
         _manager(runner, tmp_path).start(RouteMode.MONO, "One", "Two")
 
     assert (
-        len(
-            [
-                call
-                for call in runner.calls
-                if call[1:3] == ["load-module", "module-combine-sink"]
-            ]
-        )
+        len([call for call in runner.calls if call[1:3] == ["load-module", "module-combine-sink"]])
         == load_count
     )
 

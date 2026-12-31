@@ -197,6 +197,41 @@ cannot identify a root cause or establish that 500 ms is globally better. All
 resources were cleaned up and STOPPED/default state was preserved. Real AirPlay
 testing and physical acceptance remain separately authorized work.
 
+DJ-F03-008 adds only `tools/airplay_physical_diagnostics.py`, an unprivileged
+injected harness for a future physical AirPlay trial. It requires an injected
+containment-gate implementation whose real caller verifies a fresh root-owned
+nft/network snapshot, plus an exclusive private session-scope check. It uses
+exact display-name selection for two confirmed A2DP outputs, defaults to a
+mono route (L/R is explicit), starts through `RouteSessionManager`, samples
+numeric PCM aggregates with timestamps/deltas every 2–5 seconds, displays a
+generated password only through an injected terminal callback, and calls
+`stop_owned()` under the session lock before checking the default sink.
+Cancellation, failure, no-audio, and early-EOF outcomes remain distinct; a
+receiver failure does not claim cleanup success. The CLI is
+dry-run only; live dependencies must be injected. No receiver, audio, network,
+firewall, microphone, or hardware test is automated by the repository.
+
+An owner-authorized real hotspot trial was subsequently completed on
+`8d2e78f` with the official Debian Shairport Sync 4.3.7-1 archive extracted
+temporarily and hash-verified, without installation. A manually operated,
+temporary nftables guard restricted the authorized peer and test ports and was
+revalidated through a fresh root-owned snapshot. With G435 and WH-CH520
+substitutes, mono mode, and 300 ms stream-local latency, the first attempt had
+no PCM and stopped safely; the second completed 60 seconds after a compliant
+temporary password was entered. It transferred 10,960,896 input bytes and
+10,895,360 output bytes, with 43 samples and approximately 176,400 B/s steady
+flow. Both outputs were reported audible by the owner, but brief cuts remained.
+This does not establish synchronization, acoustic latency, or a root cause.
+Post-start samples showed 65,536 bytes current/high-water, zero queue waits and
+empty polls/episodes, 0.857 ms maximum producer read, 61.586 s of producer
+full-queue waiting across 784 calls, and 7.722 s of output-capacity waiting
+across 374 calls; maximum total write time was 0.152 s. These metrics are
+normal backpressure observations, not proof of audible gaps or cause; they rule
+out only observed prefetch starvation in this run. Cleanup preserved
+STOPPED/default state, with no test listener, guard directory, receiver, mic,
+or recording remaining. A 60-second local mono synthetic control awaits owner
+authorization.
+
 ## Verified repository state
 
 - F01-005 is integrated in `dev` at `1dfa3a45105f4f79dfa7f6cd06d37117b0893605`

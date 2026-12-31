@@ -1,3 +1,4 @@
+import fcntl
 import json
 import os
 import stat
@@ -105,3 +106,39 @@ def test_profile_store_rejects_hardlinked_profile(tmp_path: Path):
     os.link(store.base_dir / "party.json", store.base_dir / "linked.json")
     with pytest.raises(VolumeProfileError, match="regular file"):
         store.load("linked")
+
+
+def test_profile_store_rejects_symlinked_parent(tmp_path: Path):
+    """Do not create the profile directory beneath a symlinked parent."""
+    real = tmp_path / "real"
+    real.mkdir()
+    linked = tmp_path / "linked"
+    linked.symlink_to(real, target_is_directory=True)
+    with pytest.raises(VolumeProfileError, match="parent"):
+        VolumeProfileStore(linked / "volume-profiles").save(_profile())
+
+
+def test_profile_store_rejects_oversized_file(tmp_path: Path):
+    """Reject profile payloads above the bounded read size."""
+    store = VolumeProfileStore(tmp_path / "volume-profiles")
+    store.base_dir.mkdir(mode=0o700)
+    path = store.base_dir / "large.json"
+    path.write_text("{" + "x" * 5000 + "}")
+    os.chmod(path, 0o600)
+    with pytest.raises(VolumeProfileError, match="too large"):
+        store.load("large")
+
+
+def test_profile_store_lock_contention_is_safe(tmp_path: Path):
+    """Reject a concurrent profile operation without writing a second inode."""
+    store = VolumeProfileStore(tmp_path / "volume-profiles")
+    store.save(_profile())
+    lock_path = store.base_dir / ".lock"
+    fd = os.open(lock_path, os.O_RDWR)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with pytest.raises(VolumeProfileError, match="in progress"):
+            store.load("party")
+    finally:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        os.close(fd)

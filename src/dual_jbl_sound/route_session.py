@@ -185,7 +185,6 @@ class RouteSessionManager:
             raise RouteSessionError("Route volume values are invalid.")
         with self._store.locked():
             record, runtime, handle = self._prepare_volume_operation()
-            del record, runtime
             try:
                 previous_a = self._service.get_route_output_volume(handle, RouteOutputRole.A)
                 previous_b = self._service.get_route_output_volume(handle, RouteOutputRole.B)
@@ -204,25 +203,20 @@ class RouteSessionManager:
                 applied_b = self._service.set_route_output_volume(
                     handle, RouteOutputRole.B, output_b
                 )
+                observed_a = self._service.get_route_output_volume(handle, RouteOutputRole.A)
+                observed_b = self._service.get_route_output_volume(handle, RouteOutputRole.B)
+                if (observed_a, observed_b) != (output_a, output_b):
+                    raise RouteSessionError("Volume pair readback did not match the target.")
             except Exception as error:
                 try:
-                    rollback_handle = self._prepare_volume_operation()[2]
-                    if attempted_a:
-                        self._service.set_route_output_volume(
-                            rollback_handle, RouteOutputRole.A, previous_a
-                        )
-                    if attempted_b:
-                        self._service.set_route_output_volume(
-                            rollback_handle, RouteOutputRole.B, previous_b
-                        )
-                    verified_a = self._service.get_route_output_volume(
-                        rollback_handle, RouteOutputRole.A
+                    self._rollback_volumes(
+                        record,
+                        runtime,
+                        previous_a,
+                        previous_b,
+                        attempted_a,
+                        attempted_b,
                     )
-                    verified_b = self._service.get_route_output_volume(
-                        rollback_handle, RouteOutputRole.B
-                    )
-                    if verified_a != previous_a or verified_b != previous_b:
-                        raise RouteSessionError("Volume rollback readback did not match.")
                 except Exception as rollback_error:
                     raise RouteSessionError(
                         "Volume apply partially failed; rollback could not be verified."
@@ -231,6 +225,34 @@ class RouteSessionManager:
                     "Volume apply failed; attempted outputs were restored."
                 ) from error
             return applied_a, applied_b
+
+    def _rollback_volumes(
+        self,
+        record: RouteSessionRecord,
+        runtime: RouteRuntimeState,
+        previous_a: VolumePercent,
+        previous_b: VolumePercent,
+        attempted_a: bool,
+        attempted_b: bool,
+    ) -> None:
+        """Restore attempted values only when the exact original route remains owned."""
+        current_record = self._store.load()
+        if current_record != record:
+            raise RouteSessionError("Route session changed; refusing cross-session rollback.")
+        current_runtime = self._runtime_from_record(current_record)
+        if current_runtime != runtime:
+            raise RouteSessionError("Route ownership changed; refusing rollback.")
+        if self._adapter.inspect_route_state(current_runtime) is not RouteStatus.ACTIVE:
+            raise RouteSessionError("Original route is no longer ACTIVE; rollback is uncertain.")
+        rollback_handle = self._adapter.restore_route_state(current_runtime)
+        if attempted_a:
+            self._service.set_route_output_volume(rollback_handle, RouteOutputRole.A, previous_a)
+        if attempted_b:
+            self._service.set_route_output_volume(rollback_handle, RouteOutputRole.B, previous_b)
+        verified_a = self._service.get_route_output_volume(rollback_handle, RouteOutputRole.A)
+        verified_b = self._service.get_route_output_volume(rollback_handle, RouteOutputRole.B)
+        if verified_a != previous_a or verified_b != previous_b:
+            raise RouteSessionError("Volume rollback readback did not match.")
 
     def _prepare_volume_operation(self):
         """Validate active LR session ownership before a volume operation."""

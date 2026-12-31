@@ -78,6 +78,7 @@ class FakeReceiver:
     returncode: int | None = None
     terminated: bool = False
     fail_after_poll: int | None = None
+    exit_after_poll: int | None = None
     poll_calls: int = 0
 
     def poll(self) -> int | None:
@@ -85,6 +86,8 @@ class FakeReceiver:
         self.poll_calls += 1
         if self.fail_after_poll is not None and self.poll_calls >= self.fail_after_poll:
             self.returncode = 1
+        elif self.exit_after_poll is not None and self.poll_calls >= self.exit_after_poll:
+            self.returncode = 0
         return self.returncode
 
     def wait(self, timeout: float | None = None) -> int:
@@ -111,9 +114,11 @@ class ReceiverFactory:
     payload: bytes = b"\x00\x01\x02\x03"
     stderr_payload: bytes = b""
     fail_after_poll: int | None = None
+    exit_after_poll: int | None = 2
     delay: float = 0.0
     calls: list[tuple[str, ...]] = field(default_factory=list)
     process: FakeReceiver | None = None
+    stderr_thread: threading.Thread | None = None
 
     def __call__(self, args: tuple[str, ...], **kwargs) -> FakeReceiver:
         """Return a receiver whose stdout contains one finite PCM stream."""
@@ -133,11 +138,25 @@ class ReceiverFactory:
             os.write(stdout_write, self.payload)
             os.close(stdout_write)
         if self.stderr_payload:
-            os.write(stderr_write, self.stderr_payload)
-        os.close(stderr_write)
+            def deliver_stderr() -> None:
+                """Write diagnostics in a separate bounded test producer."""
+                offset = 0
+                while offset < len(self.stderr_payload):
+                    offset += os.write(stderr_write, self.stderr_payload[offset:])
+                os.close(stderr_write)
+
+            self.stderr_thread = threading.Thread(target=deliver_stderr, daemon=True)
+            self.stderr_thread.start()
+        else:
+            os.close(stderr_write)
         stdout = os.fdopen(stdout_read, "rb", buffering=0)
         stderr = os.fdopen(stderr_read, "rb", buffering=0)
-        self.process = FakeReceiver(stdout, stderr, fail_after_poll=self.fail_after_poll)
+        self.process = FakeReceiver(
+            stdout,
+            stderr,
+            fail_after_poll=self.fail_after_poll,
+            exit_after_poll=self.exit_after_poll,
+        )
         return self.process
 
 

@@ -286,6 +286,8 @@ class OwnedPcmBridge:
 
     def _revalidate_graph(self) -> None:
         """Recheck exact route, stream serial, and links before each write."""
+        if self._process is None or self._process.poll() is not None:
+            raise PcmBridgeError("PCM consumer is no longer active.")
         if self._target is None or self._stream_name is None:
             raise PcmBridgeError("PCM bridge is not active.")
         snapshot = self._graph.inspect(self._target, self._stream_name)

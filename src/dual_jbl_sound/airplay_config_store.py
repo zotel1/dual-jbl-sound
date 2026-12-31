@@ -136,4 +136,3 @@ class PrivateReceiverConfig:
             raise
         except OSError as error:
             raise AirPlaySupervisorError("Receiver configuration cleanup failed.") from error
-

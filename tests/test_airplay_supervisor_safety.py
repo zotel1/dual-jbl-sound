@@ -53,6 +53,8 @@ def test_supervisor_drains_stderr_in_bounded_cycles(tmp_path: Path):
 
     supervisor.run()
 
+    assert factory.stderr_thread is not None
+    factory.stderr_thread.join(timeout=1)
     assert supervisor._stderr_bytes_seen == len(b"diagnostic\n" * 3000)
     assert bytes(bridge.pcm) == b"\x00\x01\x02\x03"
 
@@ -82,6 +84,28 @@ def test_supervisor_rechecks_gate_and_route_while_waiting(tmp_path: Path):
     )
 
     with pytest.raises(AirPlaySupervisorError, match="containment or route"):
+        supervisor.run()
+
+    assert bridge.started is False
+    assert factory.process is not None and factory.process.stdout.closed is True
+
+
+def test_supervisor_rejects_stdout_eof_before_any_pcm(tmp_path: Path):
+    """Reject a receiver that closes stdout without producing PCM."""
+    factory = ReceiverFactory(payload=b"")
+    bridge = FakeBridge()
+    supervisor = AirPlayReceiverSupervisor(
+        _config(),
+        Gate(True),
+        PrivateReceiverConfig(tmp_path / "airplay"),
+        factory,
+        lambda: BridgeTarget("route-handle", "dual_sink", "lr"),
+        lambda: bridge,
+        lambda _: True,
+        poll_interval=0.001,
+    )
+
+    with pytest.raises(AirPlaySupervisorError, match="closed before PCM"):
         supervisor.run()
 
     assert bridge.started is False
@@ -130,7 +154,7 @@ def test_receiver_factory_reaps_process_when_pipe_setup_fails(monkeypatch):
 
 def test_supervisor_allows_initial_pcm_after_a_bounded_pause(tmp_path: Path):
     """Keep waiting past several poll intervals until the receiver resumes PCM."""
-    factory = ReceiverFactory(delay=0.02)
+    factory = ReceiverFactory(delay=0.03, exit_after_poll=32)
     bridge = FakeBridge()
     supervisor = AirPlayReceiverSupervisor(
         _config(),
@@ -141,6 +165,7 @@ def test_supervisor_allows_initial_pcm_after_a_bounded_pause(tmp_path: Path):
         lambda: bridge,
         lambda _: True,
         poll_interval=0.001,
+        stop_timeout=0.005,
     )
 
     supervisor.run()

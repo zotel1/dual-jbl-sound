@@ -97,7 +97,7 @@ def test_supervisor_does_not_stop_existing_route_on_bridge_failure(tmp_path: Pat
 
     assert bridge.started is True
     assert bridge.stopped is True
-    assert factory.process is not None and factory.process.terminated is True
+    assert factory.process is not None and factory.process.stdout.closed is True
 
 
 def test_supervisor_preserves_preexisting_config_path(tmp_path: Path):

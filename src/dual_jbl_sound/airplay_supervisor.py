@@ -6,6 +6,7 @@ import os
 import secrets
 import select
 import subprocess
+import time
 from collections.abc import Callable
 from typing import BinaryIO, Protocol
 
@@ -73,8 +74,7 @@ class SubprocessReceiverFactory:
                 if stream is not None:
                     os.set_blocking(stream.fileno(), False)
         except (OSError, ValueError) as error:
-            _terminate_process(process, 1.0)
-            _close_process_pipes(process)
+            _abort_process(process, 1.0)
             raise AirPlaySupervisorError(
                 "Receiver pipes could not be configured safely."
             ) from error
@@ -191,7 +191,8 @@ class AirPlayReceiverSupervisor:
                 )
                 bridge.write_from(source)
                 self._drain_stderr(process)
-                if process.poll() not in {0, None}:
+                exit_code = self._wait_for_receiver_exit(process, cancelled, target)
+                if exit_code != 0:
                     raise AirPlaySupervisorError("AirPlay receiver exited unsuccessfully.")
             except (OSError, PcmBridgeError) as error:
                 raise AirPlaySupervisorError("AirPlay receiver stopped safely.") from error
@@ -233,6 +234,26 @@ class AirPlayReceiverSupervisor:
                 self._stderr_bytes_seen += len(chunk)
         except (BlockingIOError, OSError):
             return
+
+    def _wait_for_receiver_exit(
+        self,
+        process: ReceiverProcess,
+        cancelled: Callable[[], bool],
+        target: BridgeTarget,
+    ) -> int:
+        """Wait briefly for a receiver that closed stdout while still alive."""
+        deadline = time.monotonic() + self._stop_timeout
+        while True:
+            self._drain_stderr(process)
+            if cancelled():
+                raise AirPlaySupervisorError("AirPlay receiver was cancelled.")
+            self._check_health(target, None)
+            exit_code = process.poll()
+            if exit_code is not None:
+                return exit_code
+            if time.monotonic() >= deadline:
+                raise AirPlaySupervisorError("AirPlay receiver did not exit after PCM EOF.")
+            time.sleep(min(self._poll_interval, deadline - time.monotonic()))
 
     def _check_health(self, target: BridgeTarget, bridge: OwnedPcmBridge | None) -> None:
         """Recheck gate, route identity, and bridge graph during receiver pauses."""
@@ -277,7 +298,33 @@ def _terminate_process(process: ReceiverProcess, timeout: float) -> None:
         process.wait(timeout=timeout)
 
 
+def _abort_process(process: ReceiverProcess, timeout: float) -> None:
+    """Best-effort terminate, kill, reap, and close a process after setup failure."""
+    failure: Exception | None = None
+    try:
+        _terminate_process(process, timeout)
+    except Exception as error:
+        failure = error
+        try:
+            process.kill()
+            process.wait(timeout=timeout)
+        except Exception as error:
+            failure = failure or error
+    try:
+        _close_process_pipes(process)
+    except Exception as error:
+        failure = failure or error
+    if failure is not None:
+        raise failure
+
+
 def _close_process_pipes(process: ReceiverProcess) -> None:
     """Close only the owned receiver stdout and stderr pipes."""
-    process.stdout.close()
-    process.stderr.close()
+    failure: Exception | None = None
+    for stream in (process.stdout, process.stderr):
+        try:
+            stream.close()
+        except Exception as error:
+            failure = failure or error
+    if failure is not None:
+        raise failure

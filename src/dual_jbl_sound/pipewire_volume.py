@@ -53,7 +53,9 @@ class PipeWireVolumeMixin:
         if route is None or route.stopped:
             raise AudioAdapterError("Route volume requires an active L/R route.")
         if (
-            self._inspect_lr(route.sink_name, route.destinations, route.resources)
+            self._inspect_lr(
+                route.sink_name, route.destinations, route.resources, route.delays
+            )
             is not RouteStatus.ACTIVE
         ):
             raise AudioAdapterError("Route volume requires an ACTIVE L/R route.")

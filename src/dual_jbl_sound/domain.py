@@ -62,6 +62,17 @@ def normalize_route_delays(
     return delays
 
 
+def deserialize_route_delays(value: object) -> tuple[int, int]:
+    """Validate the JSON list form of two persisted delay integers."""
+    if (
+        not isinstance(value, list)
+        or len(value) != 2
+        or any(type(item) is not int or not 0 <= item <= 1000 for item in value)
+    ):
+        raise ValueError("Persisted route delays must be a list of two bounded integers.")
+    return value[0], value[1]
+
+
 class RouteStatus(StrEnum):
     """Represent the minimum observable lifecycle state of a route."""
 

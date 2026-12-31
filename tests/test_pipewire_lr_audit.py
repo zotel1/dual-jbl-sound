@@ -83,3 +83,36 @@ def test_lr_delay_is_added_only_to_requested_loopback():
     assert "latency_msec=200" in loads[1]
     assert not any(item.startswith("latency_msec=") for item in loads[2])
     adapter.stop_route(handle)
+
+
+class ThirdLoadFailure(StatefulRunner):
+    """Fail after the third module has taken effect to exercise delayed cleanup."""
+
+    def __init__(self, sinks):
+        """Initialize the runner and count load effects."""
+        super().__init__(sinks)
+        self.load_count = 0
+
+    def __call__(self, args, **kwargs):
+        """Raise after the third successful load has mutated fake state."""
+        result = super().__call__(args, **kwargs)
+        if args[:2] == ["pactl", "load-module"]:
+            self.load_count += 1
+            if self.load_count == 3:
+                raise RuntimeError("simulated load response failure")
+        return result
+
+
+def test_delayed_third_load_failure_reconciles_exact_plan():
+    """Clean every delayed module after a post-load response failure."""
+    runner = ThirdLoadFailure(_sinks())
+    adapter = _adapter(runner)
+    request = _request(RouteMode.LR)
+    request = request.__class__(
+        request.destinations,
+        request.mode,
+        (DelayMilliseconds(200), DelayMilliseconds(100)),
+    )
+    with pytest.raises(AudioAdapterError):
+        adapter.start_route(request)
+    assert not runner.modules

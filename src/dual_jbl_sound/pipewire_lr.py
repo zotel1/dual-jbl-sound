@@ -313,7 +313,7 @@ class PipeWireLRRouteMixin(PipeWireStreamInspectionMixin):
             for resource in canonical
         )
         try:
-            self._stop_lr(sink_name, destinations, plan)
+            self._stop_lr(sink_name, destinations, plan, delays)
         except AudioAdapterError as error:
             return error
         return None

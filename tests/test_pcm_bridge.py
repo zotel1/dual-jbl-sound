@@ -36,6 +36,8 @@ class FakeGraph:
     process_pid: int | None = None
     stream_serial: int = 9001
     linked: bool = False
+    link_visibility_delay: int = 0
+    link_visibility_remaining: int = 0
 
     def set_process_pid(self, pid: int) -> None:
         """Record the owned fake process identity."""
@@ -48,13 +50,17 @@ class FakeGraph:
             self.links.clear()
             self.linked = False
             return BridgeGraphSnapshot(False, self.sink_name)
+        visible_links = tuple(self.links)
+        if self.link_visibility_remaining:
+            visible_links = tuple(self.links[:-1])
+            self.link_visibility_remaining -= 1
         return BridgeGraphSnapshot(
             self.active,
             self.sink_name,
             stream_name,
             self.stream_ports,
             self.sink_ports,
-            tuple(self.links) if self.linked else (),
+            visible_links if self.linked else (),
             self.stream_serial,
         )
 
@@ -62,6 +68,7 @@ class FakeGraph:
         """Record one exact graph link."""
         self.linked = True
         self.links.append((source_port, sink_port))
+        self.link_visibility_remaining = self.link_visibility_delay
 
     def unlink(self, source_port: int, sink_port: int) -> None:
         """Remove one exact graph link."""
@@ -149,6 +156,17 @@ def test_bridge_starts_links_streams_and_writes_complete_frames():
     assert graph.links == []
     assert factory.calls[0][2] == "--target=0"
     assert factory.process.stdin.getvalue() == b"\x00\x01\x02\x03" * 3
+
+
+def test_bridge_polls_until_each_link_is_observed():
+    """Allow graph link negotiation to settle before declaring startup complete."""
+    graph = FakeGraph(link_visibility_delay=1)
+    factory = FakeFactory(graph=graph)
+    bridge = OwnedPcmBridge(graph, factory, sleeper=lambda _: None, poll_attempts=2)
+
+    bridge.start(_target(), "airplay_bridge_1")
+
+    assert graph.links == [(11, 21), (12, 22)]
 
 
 def test_bridge_rejects_inactive_route_before_process_creation():

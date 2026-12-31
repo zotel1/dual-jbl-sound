@@ -83,13 +83,13 @@ def test_graph_parses_owned_stream_and_exact_channel_links():
 
 
 def test_graph_uses_fixed_numeric_pw_link_argv():
-    """Link only the explicitly observed numeric ports."""
+    """Link only the explicitly observed numeric ports in default mode."""
     runner = FakeRunner()
     graph = _graph(runner)
 
     graph.link(201, 101)
 
-    assert runner.calls[-1] == ["pw-link", "-w", "201", "101"]
+    assert runner.calls[-1] == ["pw-link", "201", "101"]
 
 
 def test_graph_rejects_wrong_pid_and_wrong_stream_class():

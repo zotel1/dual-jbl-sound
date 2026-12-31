@@ -112,8 +112,8 @@ class PipeWireBridgeGraph(BridgeGraph):
         )
 
     def link(self, source_port: int, sink_port: int) -> None:
-        """Link two freshly observed numeric ports with pw-link -w."""
-        self._run_link(["pw-link", "-w", str(self._port(source_port)), str(self._port(sink_port))])
+        """Link two freshly observed numeric ports with the default pw-link mode."""
+        self._run_link(["pw-link", str(self._port(source_port)), str(self._port(sink_port))])
 
     def _dump(self) -> list[Mapping[str, Any]]:
         """Run pw-dump and parse only a bounded JSON list of objects."""

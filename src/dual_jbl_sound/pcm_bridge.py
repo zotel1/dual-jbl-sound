@@ -171,6 +171,14 @@ class OwnedPcmBridge:
                 ):
                     raise PcmBridgeError("PCM bridge ports changed before linking.")
                 self._graph.link(source_port, sink_port)
+                self._wait_for_links(
+                    target,
+                    stream_name,
+                    links[: index + 1],
+                    self._stream_serial,
+                    snapshot.stream_ports,
+                    snapshot.sink_ports,
+                )
             self._links = links
             final = self._graph.inspect(target, stream_name)
             self._validate_snapshot(target, final, stream_name, True, self._stream_serial)
@@ -316,6 +324,31 @@ class OwnedPcmBridge:
             if attempt + 1 < self._poll_attempts:
                 self._sleeper(self._poll_interval)
         raise PcmBridgeError("PCM stream did not materialize safely.")
+
+    def _wait_for_links(
+        self,
+        target: BridgeTarget,
+        stream_name: str,
+        expected_links: tuple[tuple[int, int], ...],
+        serial: int | None,
+        stream_ports: tuple[int, int],
+        sink_ports: tuple[int, int],
+    ) -> None:
+        """Poll until each newly created link is observed exactly in the graph."""
+        for attempt in range(self._poll_attempts):
+            snapshot = self._graph.inspect(target, stream_name)
+            self._validate_snapshot(
+                target, snapshot, stream_name, False, serial, tuple(snapshot.links)
+            )
+            if snapshot.stream_ports != stream_ports or snapshot.sink_ports != sink_ports:
+                raise PcmBridgeError("PCM bridge ports changed while linking.")
+            if not set(snapshot.links) <= set(expected_links):
+                raise PcmBridgeError("PCM bridge observed an unexpected link.")
+            if set(snapshot.links) == set(expected_links):
+                return
+            if attempt + 1 < self._poll_attempts:
+                self._sleeper(self._poll_interval)
+        raise PcmBridgeError("PCM bridge links did not materialize safely.")
 
     @staticmethod
     def _validate_target(target: BridgeTarget) -> None:

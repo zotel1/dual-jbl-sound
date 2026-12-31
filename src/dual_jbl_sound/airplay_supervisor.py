@@ -92,6 +92,7 @@ class _ReceiverPcmSource:
         health_check: Callable[[], None],
         drain_stderr: Callable[[], None],
         poll_interval: float,
+        health_interval: float,
     ) -> None:
         """Configure one non-blocking source wrapper around receiver stdout."""
         self._process = process
@@ -100,31 +101,53 @@ class _ReceiverPcmSource:
         self._health_check = health_check
         self._drain_stderr = drain_stderr
         self._poll_interval = poll_interval
+        self._health_interval = health_interval
+        self._last_health = 0.0
+        self._batch_bytes = 16 * 1024
+        self._batch_interval = 0.05
 
     def read(self, size: int = 65536) -> bytes:
         """Return PCM bytes, waiting without an idle timeout until cancellation or EOF."""
         self._drain_stderr()
         if self._cancelled():
             raise AirPlaySupervisorError("AirPlay receiver was cancelled.")
-        self._health_check()
+        buffer = bytearray()
         if self._prefix:
-            chunk, self._prefix = self._prefix[:size], self._prefix[size:]
-            return chunk
+            buffer.extend(self._prefix[:size])
+            self._prefix = self._prefix[size:]
+            if self._prefix or len(buffer) >= size:
+                return bytes(buffer)
         descriptor = self._descriptor(self._process.stdout)
+        deadline = time.monotonic() + self._batch_interval
         while True:
             self._drain_stderr()
             if self._cancelled():
                 raise AirPlaySupervisorError("AirPlay receiver was cancelled.")
-            self._health_check()
             ready, _, _ = select.select([descriptor], [], [], self._poll_interval)
             if not ready:
+                self._check_health_if_due()
                 if self._process.poll() is not None:
-                    return b""
+                    self._check_health_if_due(force=True)
+                    return bytes(buffer)
+                if buffer and time.monotonic() >= deadline:
+                    return bytes(buffer)
                 continue
-            data = os.read(descriptor, size)
+            data = os.read(descriptor, min(size - len(buffer), self._batch_bytes - len(buffer)))
             if data:
-                return data
-            return b""
+                buffer.extend(data)
+                if len(buffer) >= self._batch_bytes or time.monotonic() >= deadline:
+                    self._check_health_if_due()
+                    return bytes(buffer)
+                continue
+            self._check_health_if_due(force=True)
+            return bytes(buffer)
+
+    def _check_health_if_due(self, force: bool = False) -> None:
+        """Refresh route and process health at a bounded cadence while waiting."""
+        now = time.monotonic()
+        if force or self._last_health <= 0 or now - self._last_health >= self._health_interval:
+            self._health_check()
+            self._last_health = now
 
     @staticmethod
     def _descriptor(stream: BinaryIO) -> int:
@@ -152,9 +175,14 @@ class AirPlayReceiverSupervisor:
         route_validator: Callable[[BridgeTarget], bool],
         poll_interval: float = 0.05,
         stop_timeout: float = 1.0,
+        health_interval: float = 0.05,
     ) -> None:
         """Configure a gated, injectable foreground receiver supervisor."""
-        if not 0 < poll_interval <= 1 or not 0 < stop_timeout <= 10:
+        if (
+            not 0 < poll_interval <= 1
+            or not 0 < stop_timeout <= 10
+            or not 0 < health_interval <= 1
+        ):
             raise ValueError("Supervisor polling and stop timeouts are out of bounds.")
         self._config = config
         self._containment = containment
@@ -165,6 +193,7 @@ class AirPlayReceiverSupervisor:
         self._route_validator = route_validator
         self._poll_interval = poll_interval
         self._stop_timeout = stop_timeout
+        self._health_interval = health_interval
         self._stderr_bytes_seen = 0
 
     def run(self, cancelled: Callable[[], bool] = lambda: False) -> None:
@@ -188,6 +217,7 @@ class AirPlayReceiverSupervisor:
                     lambda: self._check_health(target, bridge),
                     lambda: self._drain_stderr(process),
                     self._poll_interval,
+                    self._health_interval,
                 )
                 bridge.write_from(source)
                 self._drain_stderr(process)

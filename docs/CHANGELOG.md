@@ -105,6 +105,22 @@
   containment test. The plan covers only the declared classic TCP/UDP sockets;
   additional sockets require an explicit plan update.
 
+## Unreleased — DJ-F03-006
+
+### Added
+
+- Bounded PCM batching and periodic ownership/route validation to reduce
+  redundant graph scans during AirPlay bridge streaming while retaining
+  fail-closed process, route, containment, and no-fallback checks.
+- Recorded the first partial physical hotspot validation: receiver discovery,
+  PCM delivery, audibility on both substitute outputs, and safe cleanup.
+
+### Limits
+
+- The physical stream was intermittent. This does not establish continuous
+  playback, synchronization, latency, or general AirPlay compatibility. The
+  likely graph-scan overhead is still a hypothesis; no root cause is claimed.
+
 ## Unreleased — DJ-F02-003
 
 ### Added

@@ -114,6 +114,24 @@ iPhone; those are operator checks. It covers only the declared Shairport
 classic TCP/UDP sockets; any additional receiver socket requires an explicit
 plan update and a new gate review.
 
+## DJ-F03-006 AirPlay streaming performance
+
+An owner-authorized hotspot trial partially validated the complete path with
+temporary, hash-verified Debian Shairport Sync 4.3.7-1, the temporary nftables
+guard, and the substitute A2DP devices. The iPhone discovered and connected to
+the receiver, PCM reached the bridge, both sinks were RUNNING, and Cristian
+confirmed audibility on both outputs. The stream was intermittent rather than
+continuous, so this is not acceptance of fluency, synchronization, latency,
+or general AirPlay compatibility. Cleanup succeeded: receiver and temporary
+guard were removed, the route became STOPPED, and the default output stayed
+unchanged. No package was installed.
+
+The current performance work batches bounded PCM writes and reduces redundant
+graph/route inspections while retaining periodic containment, process,
+ownership, and no-fallback checks. The likely overhead from repeated graph
+scans is a hypothesis to measure, not a confirmed root cause; Wi-Fi, receiver,
+PipeWire, and Bluetooth contributions remain open.
+
 ## Verified repository state
 
 - F01-005 is integrated in `dev` at `1dfa3a45105f4f79dfa7f6cd06d37117b0893605`

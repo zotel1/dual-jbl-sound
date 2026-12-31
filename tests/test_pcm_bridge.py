@@ -24,6 +24,21 @@ class NonClosingBytesIO(io.BytesIO):
         self.flush()
 
 
+class ChunkedBytesIO(io.BytesIO):
+    """Limit each synthetic source read to model small receiver PCM chunks."""
+
+    def __init__(self, initial_bytes: bytes, chunk_size: int) -> None:
+        """Configure bounded reads over an in-memory PCM payload."""
+        super().__init__(initial_bytes)
+        self._chunk_size = chunk_size
+
+    def read(self, size: int = -1) -> bytes:
+        """Return no more than one bounded synthetic receiver chunk."""
+        if size < 0:
+            size = self._chunk_size
+        return super().read(min(size, self._chunk_size))
+
+
 @dataclass
 class FakeGraph:
     """Simulate one exact target and two owned graph links."""
@@ -38,6 +53,7 @@ class FakeGraph:
     linked: bool = False
     link_visibility_delay: int = 0
     link_visibility_remaining: int = 0
+    inspect_calls: int = 0
 
     def set_process_pid(self, pid: int) -> None:
         """Record the owned fake process identity."""
@@ -50,6 +66,7 @@ class FakeGraph:
     def inspect(self, target: BridgeTarget, stream_name: str) -> BridgeGraphSnapshot:
         """Return the current deterministic graph snapshot."""
         del target
+        self.inspect_calls += 1
         if not self.active:
             self.links.clear()
             self.linked = False
@@ -150,6 +167,20 @@ def test_bridge_starts_links_streams_and_writes_complete_frames():
     assert graph.links == []
     assert factory.calls[0][2] == "--target=dual_sink"
     assert factory.process.stdin.getvalue() == b"\x00\x01\x02\x03" * 3
+
+
+def test_bridge_batches_small_pcm_chunks_and_bounds_graph_inspections():
+    """Batch receiver-sized chunks without removing bounded ownership checks."""
+    graph = FakeGraph()
+    factory = FakeFactory(graph=graph)
+    bridge = OwnedPcmBridge(graph, factory, sleeper=lambda _: None)
+    payload = b"\x00\x01\x02\x03" * (64 * 1024 // 4)
+
+    bridge.start(_target(), "airplay_bridge_1")
+    bridge.write_from(ChunkedBytesIO(payload, 352))
+
+    assert factory.process.stdin.getvalue() == payload
+    assert graph.inspect_calls < len(payload) // 352
 
 
 def test_bridge_polls_until_each_link_is_observed():

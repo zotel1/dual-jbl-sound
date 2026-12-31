@@ -271,6 +271,23 @@ barrier. No real host containment or AirPlay validation has occurred in this tas
 The plan covers only the declared Shairport classic TCP/UDP sockets; any
 additional socket must be added explicitly and re-verified.
 
+### DJ-F03-006 streaming performance
+
+Cristian authorized one real hotspot trial using a temporary, hash-verified
+Shairport Sync 4.3.7-1 extraction and the temporary firewall guard. The iPhone
+connected, 8,458,360 bytes of PCM reached the bridge, both substitute A2DP
+outputs were RUNNING, and audibility was confirmed on both outputs. Playback
+was intermittent, so the result is partial physical evidence only: it does
+not establish continuous playback, synchronization, latency, or general
+AirPlay compatibility. The receiver and guard were removed, the route reached
+STOPPED, the default output was preserved, and no package was installed.
+
+The observed path now uses bounded PCM batching and periodic rather than
+per-microchunk graph validation. The interval is deliberately finite and
+fail-closed; it does not allow fallback or sacrifice ownership checks. The
+intermittency root cause is unconfirmed and must be measured with synthetic
+steady PCM in an isolated virtual PipeWire setup before another physical run.
+
 ## DJ-F02-001 route volume scope
 
 F02-001 is the first authorized F02 work unit. It adds only typed application

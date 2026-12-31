@@ -173,6 +173,29 @@ def test_supervisor_allows_initial_pcm_after_a_bounded_pause(tmp_path: Path):
     assert bytes(bridge.pcm) == b"\x00\x01\x02\x03"
 
 
+def test_supervisor_batches_paced_pcm_without_per_chunk_health_scans(tmp_path: Path):
+    """Batch steady small PCM chunks while keeping periodic health checks."""
+    chunks = tuple(b"\x00\x01\x02\x03" * 88 for _ in range(20))
+    factory = ReceiverFactory(chunks=chunks, chunk_delay=0.008, exit_after_poll=500)
+    bridge = FakeBridge()
+    supervisor = AirPlayReceiverSupervisor(
+        _config(),
+        Gate(True),
+        PrivateReceiverConfig(tmp_path / "airplay"),
+        factory,
+        lambda: BridgeTarget("route-handle", "dual_sink", "lr"),
+        lambda: bridge,
+        lambda _: True,
+        poll_interval=0.001,
+        health_interval=0.02,
+    )
+
+    supervisor.run()
+
+    assert bytes(bridge.pcm) == b"".join(chunks)
+    assert bridge.health_calls < len(chunks)
+
+
 def test_supervisor_aborts_when_bridge_route_disappears_during_idle(tmp_path: Path):
     """Recheck the owned bridge while receiver stdout is paused."""
     factory = ReceiverFactory(payload=b"\x00\x01\x02\x03")

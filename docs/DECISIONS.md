@@ -176,3 +176,14 @@ its `general.interface` setting limits the Avahi advertisement path, not the
 socket or firewall. A future supervisor must therefore verify containment and
 trusted-LAN policy separately. It must not auto-configure firewall rules or
 launch a LAN receiver based on the interface field alone.
+
+## D-022 — Bridge stdout through an explicitly observed owned graph
+
+The future AirPlay PCM path uses a raw S16LE stereo `pw-play` consumer with
+`--target=0` and explicit no-autoconnect/no-reconnect/no-fallback properties.
+The bridge may link only the two stream ports and two sink ports observed from
+the active owned route; it never resolves a default sink or accepts caller
+supplied numeric IDs. It checks route and graph ownership before each write and
+removes only its own links/process on failure. The current implementation is an
+injected orchestration contract; real `pw-dump`/`pw-link` integration and
+virtual-audio validation are still required.

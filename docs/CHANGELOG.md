@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — DJ-F03-003
+
+### Added
+
+- Added a fake-verifiable owned PCM bridge contract for S16LE stereo stdout
+  input, exact observed ports, bounded streaming, target-loss detection, and
+  owned cleanup.
+
+### Limits
+
+- No real `pw-play`, `pw-dump`, or `pw-link` execution, route creation, audio
+  storage, receiver startup, network listener, or LAN/iPhone validation is
+  included.
+
 ## Unreleased — DJ-F03-002
 
 ### Added

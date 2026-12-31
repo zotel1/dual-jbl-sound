@@ -1,0 +1,251 @@
+"""Owned PCM bridge orchestration for a previously active local route."""
+
+from __future__ import annotations
+
+import subprocess
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import BinaryIO, Protocol
+
+
+class PcmBridgeError(RuntimeError):
+    """Represent a safe bridge startup, streaming, or cleanup failure."""
+
+
+@dataclass(frozen=True)
+class BridgeTarget:
+    """Identify the already-owned route sink without persisting numeric IDs."""
+
+    route_handle: str
+    sink_name: str
+    mode: str
+
+
+@dataclass(frozen=True)
+class BridgeGraphSnapshot:
+    """Describe only observed bridge ports and owned links."""
+
+    route_active: bool
+    sink_name: str
+    stream_name: str | None = None
+    stream_ports: tuple[int, int] | None = None
+    sink_ports: tuple[int, int] | None = None
+    links: tuple[tuple[int, int], ...] = ()
+
+
+class BridgeGraph(Protocol):
+    """Inspect and link only the exact ports observed for one bridge stream."""
+
+    def inspect(self, target: BridgeTarget, stream_name: str) -> BridgeGraphSnapshot:
+        """Return a fresh route and graph snapshot without changing resources."""
+
+    def link(self, source_port: int, sink_port: int) -> None:
+        """Create one exact observed link."""
+
+    def unlink(self, source_port: int, sink_port: int) -> None:
+        """Remove one link previously created by this bridge."""
+
+
+class BridgeProcess(Protocol):
+    """Describe the limited process surface used by the bridge."""
+
+    stdin: BinaryIO
+
+    def poll(self) -> int | None:
+        """Return the process exit code when it has terminated."""
+
+    def wait(self, timeout: float | None = None) -> int:
+        """Wait for process termination with a finite timeout."""
+
+    def terminate(self) -> None:
+        """Request process termination."""
+
+    def kill(self) -> None:
+        """Force process termination after a bounded grace period."""
+
+
+class BridgeProcessFactory(Protocol):
+    """Create a stdout PCM consumer with a fixed argv and no shell."""
+
+    def __call__(self, args: tuple[str, ...]) -> BridgeProcess:
+        """Start one process whose stdin accepts raw PCM."""
+
+
+def build_pw_play_argv(stream_name: str) -> tuple[str, ...]:
+    """Build the fixed no-autoconnect pw-play command for one safe stream name."""
+    if not isinstance(stream_name, str) or not stream_name or len(stream_name) > 64:
+        raise PcmBridgeError("Bridge stream name is invalid.")
+    safe_characters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-"
+    if any(character not in safe_characters for character in stream_name):
+        raise PcmBridgeError("Bridge stream name contains unsafe characters.")
+    properties = (
+        f"node.name={stream_name} node.autoconnect=false "
+        "node.dont-reconnect=true node.dont-fallback=true"
+    )
+    return (
+        "pw-play",
+        "--raw",
+        "--target=0",
+        "--rate=44100",
+        "--channels=2",
+        "--channel-map=FL,FR",
+        "--format=s16",
+        "-P",
+        properties,
+        "-",
+    )
+
+
+class OwnedPcmBridge:
+    """Stream S16LE stereo PCM only after exact route and graph validation."""
+
+    _FRAME_BYTES = 4
+    _CHUNK_BYTES = 64 * 1024
+
+    def __init__(
+        self,
+        graph: BridgeGraph,
+        process_factory: BridgeProcessFactory,
+        sleeper: Callable[[float], None] = time.sleep,
+        poll_attempts: int = 10,
+        poll_interval: float = 0.02,
+        stop_timeout: float = 1.0,
+    ) -> None:
+        """Configure graph ownership checks and finite process polling."""
+        if (
+            not 1 <= poll_attempts <= 100
+            or not 0 < poll_interval <= 1
+            or not 0 < stop_timeout <= 10
+        ):
+            raise ValueError("Bridge polling and stop timeouts are out of bounds.")
+        self._graph = graph
+        self._process_factory = process_factory
+        self._sleeper = sleeper
+        self._poll_attempts = poll_attempts
+        self._poll_interval = poll_interval
+        self._stop_timeout = stop_timeout
+        self._process: BridgeProcess | None = None
+        self._target: BridgeTarget | None = None
+        self._links: tuple[tuple[int, int], ...] = ()
+        self._stream_name: str | None = None
+
+    def start(self, target: BridgeTarget, stream_name: str) -> None:
+        """Start and link one owned stream, refusing missing or ambiguous targets."""
+        if self._process is not None:
+            raise PcmBridgeError("PCM bridge is already active.")
+        self._validate_target(target)
+        self._validate_snapshot(
+            target, self._graph.inspect(target, stream_name), stream_name, False
+        )
+        process = self._process_factory(build_pw_play_argv(stream_name))
+        self._process = process
+        self._target = target
+        self._stream_name = stream_name
+        try:
+            snapshot = self._wait_for_stream(target, stream_name)
+            assert snapshot.stream_ports is not None and snapshot.sink_ports is not None
+            links = tuple(zip(snapshot.stream_ports, snapshot.sink_ports, strict=True))
+            for source_port, sink_port in links:
+                self._graph.link(source_port, sink_port)
+            self._links = links
+            final = self._graph.inspect(target, stream_name)
+            self._validate_snapshot(target, final, stream_name, True)
+            if final.links != links:
+                raise PcmBridgeError("PCM bridge links are not exact and owned.")
+        except Exception as error:
+            self.stop()
+            if isinstance(error, PcmBridgeError):
+                raise
+            raise PcmBridgeError("PCM bridge startup failed safely.") from error
+
+    def write_from(self, source: BinaryIO) -> None:
+        """Copy bounded PCM chunks, checking route ownership before each write."""
+        if self._process is None or self._target is None or self._stream_name is None:
+            raise PcmBridgeError("PCM bridge is not active.")
+        try:
+            while True:
+                snapshot = self._graph.inspect(self._target, self._stream_name)
+                self._validate_snapshot(self._target, snapshot, self._stream_name, True)
+                chunk = source.read(self._CHUNK_BYTES)
+                if not chunk:
+                    break
+                if not isinstance(chunk, bytes) or len(chunk) % self._FRAME_BYTES:
+                    raise PcmBridgeError("PCM input must contain complete S16LE stereo frames.")
+                self._process.stdin.write(chunk)
+                self._process.stdin.flush()
+            self._process.stdin.close()
+            if self._process.wait(timeout=self._stop_timeout) != 0:
+                raise PcmBridgeError("PCM consumer exited unsuccessfully.")
+            self._process = None
+            self._links = ()
+        except PcmBridgeError:
+            self.stop()
+            raise
+        except (BrokenPipeError, OSError, subprocess.TimeoutExpired) as error:
+            self.stop()
+            raise PcmBridgeError("PCM streaming failed safely.") from error
+
+    def stop(self) -> None:
+        """Stop the owned process and remove only links created by this bridge."""
+        for source_port, sink_port in self._links:
+            try:
+                self._graph.unlink(source_port, sink_port)
+            except Exception as error:
+                raise PcmBridgeError("PCM bridge link cleanup failed.") from error
+        process = self._process
+        if process is not None:
+            try:
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=self._stop_timeout)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=self._stop_timeout)
+            except (OSError, subprocess.TimeoutExpired) as error:
+                raise PcmBridgeError("PCM bridge process cleanup failed.") from error
+        self._process = None
+        self._links = ()
+        self._target = None
+        self._stream_name = None
+
+    def _wait_for_stream(self, target: BridgeTarget, stream_name: str) -> BridgeGraphSnapshot:
+        """Poll for one exact stream without waiting indefinitely."""
+        for attempt in range(self._poll_attempts):
+            snapshot = self._graph.inspect(target, stream_name)
+            if snapshot.stream_ports and snapshot.sink_ports:
+                return snapshot
+            if attempt + 1 < self._poll_attempts:
+                self._sleeper(self._poll_interval)
+        raise PcmBridgeError("PCM stream did not materialize safely.")
+
+    @staticmethod
+    def _validate_target(target: BridgeTarget) -> None:
+        """Reject incomplete opaque route ownership before process creation."""
+        if not all(
+            isinstance(value, str) and value
+            for value in (target.route_handle, target.sink_name)
+        ):
+            raise PcmBridgeError("PCM bridge target ownership is invalid.")
+        if target.mode not in {"mono", "lr"}:
+            raise PcmBridgeError("PCM bridge route mode is unsupported.")
+
+    @staticmethod
+    def _validate_snapshot(
+        target: BridgeTarget,
+        snapshot: BridgeGraphSnapshot,
+        stream_name: str,
+        linked: bool,
+    ) -> None:
+        """Require active route, exact sink, stream identity, and two-channel ports."""
+        if not snapshot.route_active or snapshot.sink_name != target.sink_name:
+            raise PcmBridgeError("Owned route is not active or its sink changed.")
+        if snapshot.stream_name not in {None, stream_name}:
+            raise PcmBridgeError("Unexpected PCM stream ownership.")
+        if linked and (
+            snapshot.stream_ports is None
+            or snapshot.sink_ports is None
+            or len(snapshot.links) != 2
+        ):
+            raise PcmBridgeError("PCM bridge links are not exact and owned.")

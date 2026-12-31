@@ -2,7 +2,7 @@
 
 ## Current phase
 
-**F03-002 — AirPlay receiver plan: no runtime.** F00-001 through
+**F03-003 — owned PCM bridge contract: no system runtime.** F00-001 through
 F00-004 and F01-001 through F01-005 are integrated in `dev`. The local CLI now
 supports discovery, mono duplication, L/R channel routing, status, stop, and
 private cross-process recovery. F02-001 route-stream volume is integrated; F02-002 adds explicit CLI operations
@@ -35,6 +35,21 @@ The inspected PulseAudio backend accepts `pa.sink` but does not establish a
 no-fallback guarantee. F03-003 must therefore test a controlled stdout PCM
 bridge to an owned target, target loss, buffering, cleanup, and no fallback in
 isolated virtual audio before any trusted-LAN/iPhone validation.
+
+## DJ-F03-003 owned PCM bridge
+
+The bridge contract accepts only S16LE stereo frames at 44.1 kHz from a
+`BinaryIO` source and builds a fixed `pw-play` argv with `--target=0`,
+`node.autoconnect=false`, `node.dont-reconnect=true`, and
+`node.dont-fallback=true`. It validates an ACTIVE owned route before process
+creation, observes exact stream/sink ports through an injected graph adapter,
+creates exactly two owned links, checks the graph before each write, and
+cleans only its own links/process on EOF, truncation, target loss, or failure.
+
+This commit contains orchestration and hermetic fakes only. It does not execute
+`pw-play`, `pw-dump`, or `pw-link`, create routes, open sockets, store audio, or
+provide a CLI bridge command. A real graph adapter and isolated virtual-audio
+validation remain required before F03-004 LAN/iPhone work.
 
 ## Verified repository state
 

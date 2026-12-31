@@ -321,6 +321,42 @@ A2DP outputs, with clean STOPPED/default preservation. It bypassed AirPlay and
 the supervisor, so it is not an AirPlay acceptance result; it narrows the
 current focus to receiver/feeder/supervisor cost or wireless input.
 
+### DJ-F03-007 jitter diagnostics
+
+The branch adds optional aggregate diagnostics with an injected monotonic
+clock: input/output bytes, producer read duration, producer queue-full waits,
+startup versus post-start consumer waits, empty polls/episodes, queue occupancy
+and dequeue totals, and consumer write duration plus actual capacity waits. An
+immediately-ready output descriptor is not classified as backpressure. It
+retains no PCM, addresses, endpoint names, stderr, or per-block logs. The
+producer does not inspect the route or session lock; checks remain on the
+consumer thread. These metrics locate observable waiting stages but do not
+distinguish intentional receiver idle from packet loss or prove acoustic
+interruptions. Empty polls/episodes exclude EOF, producer error, and
+cancellation; they may still represent normal waiting, not an acoustic
+underrun. The diagnostics clock is injected only for measurement; real
+monotonic time remains in prefill deadlines and health checks. Dot completed
+the 60-second synthetic protocol in a private PipeWire/WirePlumber virtual
+session with two null sinks, no network, receiver, microphone, or hardware.
+The continuous 300 ms run had 60.024 s of nominal PCM duration and transferred
+exactly 10,588,160 bytes through the PCM input and bridge output; digital
+monitors measured gaps separately. Post-start queue waits and empty events were
+zero. Queue high-water was 65,536 bytes, maximum producer read 55 ms, and
+observed write-capacity wait 58 ms. Only the initial 0.42 s
+contained an estimated 100 ms digital-monitor gap; no later gap was observed.
+
+Controlled 150 ms and 800 ms pauses around seconds 20 and 40 (0.950 s total,
+without catch-up) preserved exact byte counts. At 300 ms, maximum producer read
+was 782 ms, post-start queue wait 194 ms, 3 empty polls in 1 episode,
+write-capacity wait 30 ms, and maximum estimated digital gap 460 ms. At 500 ms,
+the corresponding values were 767 ms, 201 ms, 4 polls in 1 episode, 21 ms, and
+420 ms. These are RAM-monitor estimates in 10 ms bins, not acoustic
+measurements; 500 ms is not established as globally better. All runs cleaned
+up and preserved STOPPED/default. The instrumentation detected a long input
+pause, but does not identify a scheduling, resampling, receiver, network,
+Bluetooth, or acoustic root cause. Real AirPlay and physical acceptance remain
+separate authorized work.
+
 ## DJ-F02-001 route volume scope
 
 F02-001 is the first authorized F02 work unit. It adds only typed application

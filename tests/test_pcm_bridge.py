@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import io
+import os
 from dataclasses import dataclass, field
+from unittest import mock
 
 import pytest
 
+import dual_jbl_sound.pcm_bridge as pcm_bridge_module
 from dual_jbl_sound.pcm_bridge import (
     BridgeGraphSnapshot,
     BridgeTarget,
@@ -14,6 +17,7 @@ from dual_jbl_sound.pcm_bridge import (
     PcmBridgeError,
     build_pw_play_argv,
 )
+from dual_jbl_sound.pcm_diagnostics import PcmStreamDiagnostics
 
 
 class NonClosingBytesIO(io.BytesIO):
@@ -149,8 +153,7 @@ def test_pw_play_argv_targets_exact_sink_without_fallback():
         "--channel-map=FL,FR",
         "--format=s16",
         "-P",
-        "node.name=airplay_bridge_1 node.dont-reconnect=true "
-        "node.dont-fallback=true",
+        "node.name=airplay_bridge_1 node.dont-reconnect=true node.dont-fallback=true",
         "-",
     )
 
@@ -175,7 +178,8 @@ def test_bridge_starts_links_streams_and_writes_complete_frames():
     """Validate target, link exactly two ports, stream PCM, and clean links."""
     graph = FakeGraph()
     factory = FakeFactory(graph=graph)
-    bridge = OwnedPcmBridge(graph, factory, sleeper=lambda _: None)
+    diagnostics = PcmStreamDiagnostics()
+    bridge = OwnedPcmBridge(graph, factory, sleeper=lambda _: None, diagnostics=diagnostics)
 
     bridge.start(_target(), "airplay_bridge_1")
     bridge.write_from(io.BytesIO(b"\x00\x01\x02\x03" * 3))
@@ -183,6 +187,76 @@ def test_bridge_starts_links_streams_and_writes_complete_frames():
     assert graph.links == []
     assert factory.calls[0][2] == "--target=dual_sink"
     assert factory.process.stdin.getvalue() == b"\x00\x01\x02\x03" * 3
+    snapshot = diagnostics.snapshot()
+    assert snapshot.output_bytes == 12
+    assert snapshot.write_calls == 1
+    assert snapshot.write_wait_calls == 0
+
+
+def test_bridge_does_not_count_immediately_ready_fd_as_backpressure():
+    """Classify an immediately writable descriptor separately from capacity wait."""
+    read_fd, write_fd = os.pipe()
+    try:
+        graph = FakeGraph()
+        factory = FakeFactory(graph=graph)
+        factory.process.stdin = os.fdopen(write_fd, "wb", buffering=0)
+        diagnostics = PcmStreamDiagnostics()
+        bridge = OwnedPcmBridge(graph, factory, diagnostics=diagnostics)
+
+        bridge.start(_target(), "airplay_bridge_fd")
+        bridge.write_from(io.BytesIO(b"\x00\x01\x02\x03"))
+
+        snapshot = diagnostics.snapshot()
+        assert snapshot.output_bytes == 4
+        assert snapshot.write_wait_calls == 0
+    finally:
+        os.close(read_fd)
+
+
+def test_bridge_records_blocked_readiness_and_partial_acceptance():
+    """Record a real readiness wait and partial writes without retaining PCM."""
+    read_fd, write_fd = os.pipe()
+    original_select = pcm_bridge_module.select.select
+    original_write = pcm_bridge_module.os.write
+    blocked = True
+    writes = 0
+
+    def select_once_not_ready(read, write, error, timeout):
+        """Simulate one nonblocking readiness miss, then use the OS selector."""
+        nonlocal blocked
+        if not read and write and timeout == 0 and blocked:
+            blocked = False
+            return [], [], []
+        return original_select(read, write, error, timeout)
+
+    def write_in_two_parts(fd, data):
+        """Make the owned descriptor accept two bounded partial writes."""
+        nonlocal writes
+        if writes == 0:
+            writes += 1
+            return original_write(fd, data[:2])
+        return original_write(fd, data)
+
+    try:
+        graph = FakeGraph()
+        factory = FakeFactory(graph=graph)
+        factory.process.stdin = os.fdopen(write_fd, "wb", buffering=0)
+        clock = iter((0.0, 0.1, 0.2, 0.3))
+        diagnostics = PcmStreamDiagnostics(clock=lambda: next(clock))
+        bridge = OwnedPcmBridge(graph, factory, diagnostics=diagnostics)
+
+        with mock.patch.object(pcm_bridge_module.select, "select", select_once_not_ready):
+            with mock.patch.object(pcm_bridge_module.os, "write", write_in_two_parts):
+                bridge.start(_target(), "airplay_bridge_partial")
+                bridge.write_from(io.BytesIO(b"\x00\x01\x02\x03"))
+
+        snapshot = diagnostics.snapshot()
+        assert snapshot.output_bytes == 4
+        assert snapshot.write_wait_calls == 1
+        assert snapshot.write_wait_seconds > 0
+        assert snapshot.write_total_seconds >= snapshot.write_wait_seconds
+    finally:
+        os.close(read_fd)
 
 
 def test_bridge_batches_small_pcm_chunks_and_bounds_graph_inspections():

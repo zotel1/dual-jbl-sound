@@ -159,6 +159,23 @@
 - All isolated runs cleaned up their resources and preserved STOPPED/default
   state. Real AirPlay and physical validation remain separate work.
 
+## Unreleased — DJ-F03-008
+
+### Added
+
+- Added an unprivileged, dependency-injected physical-diagnostics harness with
+  exact display-name/A2DP validation, required containment-gate verification,
+  bounded numeric diagnostics snapshots, random password display callback, and
+  owned-route cleanup/default preservation checks.
+- Added a dry-run-only CLI entry point; live execution cannot bypass injected
+  containment, route, supervisor, or default-sink dependencies.
+
+### Limits
+
+- No receiver, audio, network, firewall, microphone, Bluetooth, or hardware
+  test was run. The harness is protocol preparation only; physical acceptance
+  and root-cause diagnosis remain open.
+
 ## Unreleased — DJ-F02-003
 
 ### Added

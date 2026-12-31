@@ -357,6 +357,33 @@ pause, but does not identify a scheduling, resampling, receiver, network,
 Bluetooth, or acoustic root cause. Real AirPlay and physical acceptance remain
 separate authorized work.
 
+### DJ-F03-008 physical-diagnostics harness
+
+`tools/airplay_physical_diagnostics.py` is an unprivileged, injected harness
+for a future physical trial. Its live API requires an already constructed
+`NftContainmentGate` whose existing reader verifies a fresh root-owned nft and
+network snapshot; there is no sudo, nft mutation, bypass flag, or fallback
+gate. The harness discovers outputs, selects only exact display names, checks
+both selected outputs for `device.api=bluez5` and
+`api.bluez5.profile=a2dp-sink`, starts an L/R route through
+`RouteSessionManager`, and requires a free session before mutation.
+
+The injected supervisor factory receives the exact owned `BridgeTarget`, an
+aggregate `PcmStreamDiagnostics`, a 300/500 ms stream-local latency, and one
+random password that the caller can pass into the existing private Shairport
+configuration. The password is displayed only through the injected terminal
+callback and is never logged or persisted by the harness. Numeric snapshots
+are sampled every 2–5 seconds; PCM, raw logs, addresses, and identities are
+not stored. Cleanup stops the supervisor and only the route started by this
+harness, then verifies the default sink is unchanged.
+
+The command-line entry point intentionally supports only `--dry-run`; live
+execution requires dependency injection so an operator cannot bypass the
+containment gate. No receiver, audio, network, hardware, microphone, or host
+firewall test was run for F03-008. A future trial should use a user-provided
+or synthetic source, 60 seconds at 300 ms first, 500 ms only for comparison,
+manual cut markers, and a separate local-route control.
+
 ## DJ-F02-001 route volume scope
 
 F02-001 is the first authorized F02 work unit. It adds only typed application

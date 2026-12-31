@@ -197,6 +197,16 @@ cannot identify a root cause or establish that 500 ms is globally better. All
 resources were cleaned up and STOPPED/default state was preserved. Real AirPlay
 testing and physical acceptance remain separately authorized work.
 
+DJ-F03-008 adds only `tools/airplay_physical_diagnostics.py`, an unprivileged
+injected harness for a future physical AirPlay trial. It requires an existing
+`NftContainmentGate` to return true from a fresh root-owned nft/network
+snapshot, uses exact display-name selection for two confirmed A2DP outputs,
+starts the L/R route through `RouteSessionManager`, samples aggregate PCM
+metrics every 2–5 seconds, displays a generated password only through an
+injected terminal callback, and cleans only its own route while checking the
+default sink. The CLI is dry-run only; live dependencies must be injected.
+No receiver, audio, network, firewall, microphone, or hardware test was run.
+
 ## Verified repository state
 
 - F01-005 is integrated in `dev` at `1dfa3a45105f4f79dfa7f6cd06d37117b0893605`

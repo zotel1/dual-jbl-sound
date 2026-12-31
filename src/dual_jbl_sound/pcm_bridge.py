@@ -10,9 +10,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import BinaryIO, Protocol
 
-
-class PcmBridgeError(RuntimeError):
-    """Represent a safe bridge startup, streaming, or cleanup failure."""
+from dual_jbl_sound.pcm_bridge_args import build_pw_play_argv, validate_latency_ms
+from dual_jbl_sound.pcm_bridge_errors import PcmBridgeError
 
 
 @dataclass(frozen=True)
@@ -72,37 +71,12 @@ class BridgeProcessFactory(Protocol):
         """Start one process whose stdin accepts raw PCM."""
 
 
-def build_pw_play_argv(sink_name: str, stream_name: str) -> tuple[str, ...]:
-    """Build pw-play argv targeting one exact safe sink and stream name."""
-    safe_characters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-"
-    for label, value in (("sink", sink_name), ("stream", stream_name)):
-        if not isinstance(value, str) or not value or len(value) > 128:
-            raise PcmBridgeError(f"Bridge {label} name is invalid.")
-        if any(character not in safe_characters for character in value):
-            raise PcmBridgeError(f"Bridge {label} name contains unsafe characters.")
-    properties = (
-        f"node.name={stream_name} "
-        "node.dont-reconnect=true node.dont-fallback=true"
-    )
-    return (
-        "pw-play",
-        "--raw",
-        f"--target={sink_name}",
-        "--rate=44100",
-        "--channels=2",
-        "--channel-map=FL,FR",
-        "--format=s16",
-        "-P",
-        properties,
-        "-",
-    )
-
-
 class OwnedPcmBridge:
     """Stream S16LE stereo PCM only after exact route and graph validation."""
 
     _FRAME_BYTES = 4
     _CHUNK_BYTES = 64 * 1024
+    _BATCH_BYTES = 16 * 1024
 
     def __init__(
         self,
@@ -112,14 +86,18 @@ class OwnedPcmBridge:
         poll_attempts: int = 10,
         poll_interval: float = 0.02,
         stop_timeout: float = 1.0,
+        health_interval: float = 0.05,
+        latency_ms: int | None = None,
     ) -> None:
         """Configure graph ownership checks and finite process polling."""
         if (
             not 1 <= poll_attempts <= 100
             or not 0 < poll_interval <= 1
             or not 0 < stop_timeout <= 10
+            or not 0 < health_interval <= 1
         ):
             raise ValueError("Bridge polling and stop timeouts are out of bounds.")
+        validate_latency_ms(latency_ms)
         self._graph = graph
         self._process_factory = process_factory
         self._sleeper = sleeper
@@ -132,6 +110,9 @@ class OwnedPcmBridge:
         self._stream_name: str | None = None
         self._stream_serial: int | None = None
         self._io_timeout = stop_timeout
+        self._health_interval = health_interval
+        self._last_health, self._bytes_since_health = 0.0, 0
+        self._latency_ms = latency_ms
 
     def start(self, target: BridgeTarget, stream_name: str) -> None:
         """Start and link one owned stream, refusing missing or ambiguous targets."""
@@ -141,7 +122,9 @@ class OwnedPcmBridge:
         self._validate_snapshot(
             target, self._graph.inspect(target, stream_name), stream_name, False
         )
-        process = self._process_factory(build_pw_play_argv(target.sink_name, stream_name))
+        process = self._process_factory(
+            build_pw_play_argv(target.sink_name, stream_name, self._latency_ms)
+        )
         self._process = process
         self._target = target
         self._stream_name = stream_name
@@ -173,16 +156,13 @@ class OwnedPcmBridge:
             raise PcmBridgeError("PCM bridge startup failed safely.") from error
 
     def write_from(self, source: BinaryIO) -> None:
-        """Copy bounded PCM chunks, checking route ownership before each write."""
+        """Copy bounded PCM batches with periodic exact ownership checks."""
         if self._process is None or self._target is None or self._stream_name is None:
             raise PcmBridgeError("PCM bridge is not active.")
         try:
+            self._revalidate_graph(require_process=False)
             pending = b""
             while True:
-                snapshot = self._graph.inspect(self._target, self._stream_name)
-                self._validate_snapshot(
-                    self._target, snapshot, self._stream_name, True, self._stream_serial
-                )
                 chunk = self._read_ready(source)
                 if not chunk:
                     break
@@ -231,8 +211,7 @@ class OwnedPcmBridge:
         self._process = None
         self._links = ()
         self._target = None
-        self._stream_name = None
-        self._stream_serial = None
+        self._stream_name, self._stream_serial = None, None
         if cleanup_error is not None:
             raise PcmBridgeError("PCM bridge cleanup failed safely.") from cleanup_error
 
@@ -260,13 +239,19 @@ class OwnedPcmBridge:
         except (AttributeError, OSError, ValueError):
             descriptor = None
         if descriptor is None:
-            self._process.stdin.write(data)
-            self._process.stdin.flush()
+            offset = 0
+            while offset < len(data):
+                self._revalidate_if_due()
+                part = data[offset : offset + self._BATCH_BYTES]
+                self._process.stdin.write(part)
+                self._process.stdin.flush()
+                offset += len(part)
+                self._bytes_since_health += len(part)
             return
         offset = 0
         deadline = time.monotonic() + self._io_timeout
         while offset < len(data):
-            self._revalidate_graph()
+            self._revalidate_if_due()
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise PcmBridgeError("PCM consumer did not accept data before timeout.")
@@ -276,6 +261,7 @@ class OwnedPcmBridge:
                 raise PcmBridgeError("PCM consumer readiness check failed.") from error
             if not ready:
                 raise PcmBridgeError("PCM consumer did not accept data before timeout.")
+            self._revalidate_if_due()
             try:
                 written = os.write(descriptor, data[offset:])
             except BlockingIOError:
@@ -283,10 +269,11 @@ class OwnedPcmBridge:
             if written <= 0:
                 raise PcmBridgeError("PCM consumer closed its input.")
             offset += written
+            self._bytes_since_health += written
 
-    def _revalidate_graph(self) -> None:
-        """Recheck exact route, stream serial, and links before each write."""
-        if self._process is None or self._process.poll() is not None:
+    def _revalidate_graph(self, require_process: bool = True) -> None:
+        """Recheck exact route, stream serial, and links at a bounded cadence."""
+        if self._process is None or (require_process and self._process.poll() is not None):
             raise PcmBridgeError("PCM consumer is no longer active.")
         if self._target is None or self._stream_name is None:
             raise PcmBridgeError("PCM bridge is not active.")
@@ -296,6 +283,18 @@ class OwnedPcmBridge:
         )
         if set(snapshot.links) != set(self._links):
             raise PcmBridgeError("PCM bridge links changed during streaming.")
+        self._last_health, self._bytes_since_health = time.monotonic(), 0
+
+    def _revalidate_if_due(self) -> None:
+        """Refresh ownership before a write when time or bytes exceed the bound."""
+        if self._process is None or self._process.poll() is not None:
+            raise PcmBridgeError("PCM consumer is no longer active.")
+        if (
+            self._last_health <= 0
+            or time.monotonic() - self._last_health >= self._health_interval
+            or self._bytes_since_health >= self._BATCH_BYTES
+        ):
+            self._revalidate_graph()
 
     def check_health(self) -> None:
         """Revalidate the active bridge for an external supervisor wait loop."""

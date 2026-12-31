@@ -114,6 +114,60 @@ iPhone; those are operator checks. It covers only the declared Shairport
 classic TCP/UDP sockets; any additional receiver socket requires an explicit
 plan update and a new gate review.
 
+## DJ-F03-006 AirPlay streaming performance
+
+An owner-authorized hotspot trial partially validated the complete path with
+temporary, hash-verified Debian Shairport Sync 4.3.7-1, the temporary nftables
+guard, and the substitute A2DP devices. The iPhone discovered and connected to
+the receiver, PCM reached the bridge, both sinks were RUNNING, and Cristian
+confirmed audibility on both outputs. The stream was intermittent rather than
+continuous, so this is not acceptance of fluency, synchronization, latency,
+or general AirPlay compatibility. Cleanup succeeded: receiver and temporary
+guard were removed, the route became STOPPED, and the default output stayed
+unchanged. No package was installed.
+
+The current performance work batches bounded PCM writes and reduces redundant
+graph/route inspections while retaining periodic containment, process,
+ownership, and no-fallback checks. The likely overhead from repeated graph
+scans is a hypothesis to measure, not a confirmed root cause; Wi-Fi, receiver,
+PipeWire, and Bluetooth contributions remain open.
+
+The latest design adds a 64 KiB in-memory prebuffer with backpressure. Only
+the consumer/supervisor thread performs route, graph, and containment checks;
+the producer only reads receiver PCM and stderr. A separate virtual run with
+300 ms latency on the owned `pw-play` stream observed zero digital gaps in the
+10 ms bins, but this is not physical AirPlay proof and is not a global latency
+setting.
+The runtime CLI keeps its default latency unchanged; the 300 ms value is
+currently injected only by the isolated supervisor/benchmark harness.
+The bridge now exposes a typed 100–1000 ms stream-local constructor option for
+that injection; the runtime CLI still preserves its previous argv/default.
+
+On an owner-authorized physical retest with that stream-local 300 ms setting,
+the receiver delivered 18,776,064 of 18,841,600 received PCM bytes, with a
+bounded 65,536-byte queue at intentional cancellation and an average delivered
+rate of 177,122 B/s versus 176,400 nominal. The owner reported only occasional
+near-underruns and perceived near-synchrony; this is improved but not proof of
+continuous playback or measured synchronization. Bluetooth and route error
+counters were zero, and cleanup preserved STOPPED/default with no receiver or
+temporary guard remaining. The virtual run on the same revision measured
+120/90 ms digital gaps at 300 ms stream latency, not zero gaps.
+
+Dot's isolated virtual PipeWire comparison improved the 10-second run from
+158,365 B/s to 168,373 B/s and reduced observed digital monitor gaps from
+approximately 1,320/1,350 ms to 190/190 ms. A 20-second run reached 172,372
+B/s with 170/180 ms gaps and exact byte counts. This is synthetic virtual
+evidence, not proof of zero cuts or physical smoothness. Route-loss testing
+still failed closed, removed the stream, observed no fallback link, and left
+the route STOPPED/default unchanged.
+
+An additional authorized control test sent a 15-second synthetic tone directly
+through the native owned local route, without AirPlay or the supervisor; both
+A2DP outputs remained audible and continuous, then cleanup preserved STOPPED
+and the default output. This isolates the current AirPlay feeder/receiver path
+as the remaining performance focus, without proving synchronization or a
+single root cause.
+
 ## Verified repository state
 
 - F01-005 is integrated in `dev` at `1dfa3a45105f4f79dfa7f6cd06d37117b0893605`

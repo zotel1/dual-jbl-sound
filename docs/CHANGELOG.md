@@ -105,6 +105,36 @@
   containment test. The plan covers only the declared classic TCP/UDP sockets;
   additional sockets require an explicit plan update.
 
+## Unreleased — DJ-F03-006
+
+### Added
+
+- Bounded PCM batching and periodic ownership/route validation to reduce
+  redundant graph scans during AirPlay bridge streaming while retaining
+  fail-closed process, route, containment, and no-fallback checks.
+- Added a 64 KiB consumer-owned PCM prebuffer with backpressure; the producer
+  performs no graph or route checks, avoiding concurrent session-lock access.
+- The isolated 300 ms stream-latency experiment remains harness-only; no CLI or
+  global default was changed. The bridge now accepts a typed 100–1000 ms
+  stream-local constructor option for controlled harness use.
+- Recorded the first partial physical hotspot validation: receiver discovery,
+  PCM delivery, audibility on both substitute outputs, and safe cleanup.
+
+### Limits
+
+- The physical stream was intermittent. This does not establish continuous
+  playback, synchronization, latency, or general AirPlay compatibility. The
+  virtual comparison improved throughput and reduced, but did not eliminate,
+  digital gaps. No root cause is claimed and no physical smoothness is proven.
+
+- A separate direct local-route control remained continuous for 15 seconds on
+  both substitute A2DP outputs; it bypassed AirPlay and the supervisor and is
+  therefore only a control, not an AirPlay acceptance result.
+
+- Documented the third authorized physical AirPlay retest with stream-local
+  300 ms latency: delivery reached nominal rate with only occasional reported
+  interruptions, but continuous playback and synchronization remain unproven.
+
 ## Unreleased — DJ-F02-003
 
 ### Added

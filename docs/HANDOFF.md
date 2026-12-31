@@ -418,6 +418,64 @@ prefetch starvation in this run only. No test listener, guard directory, or
 receiver process remained after stop. A 60-second local mono synthetic control
 is still pending explicit owner authorization.
 
+### DJ-F03-009 single-output control protocol
+
+This unit does not change the product's two-destination route contract or add a
+production single-output mode. The control is a temporary, exact single-sink
+comparison: native `pw-play` receives S16LE stereo 44.1 kHz PCM and targets one
+selected A2DP sink with `node.dont-reconnect=true` and
+`node.dont-fallback=true`. `OwnedPcmBridge` remains exclusive to product-owned
+routes; the physical single-output trial used an independent diagnostic
+pipeline and must not be described as a product route. Any future test-only
+target must prove the exact sink, process, FL/FR links, and cleanup. No fallback
+by name or default sink is allowed.
+
+The comparable local control was already run directly to WH-CH520 without
+AirPlay or the dual route: 60 seconds of low-level 440 Hz synthetic stereo
+PCM, 10,584,000 bytes written, exit 0, exact target observed, no cork, default
+preserved, and STOPPED cleanup. Cristian reported no cuts. This is a single
+output local control only; it proves neither synchronization nor AirPlay
+behavior.
+
+The real AirPlay comparison below used an independent diagnostic pipeline,
+direct stdout to the exact Sony target, and the owner's AirPlay source rather
+than the synthetic local-control source. Its metrics therefore are not an
+apples-to-apples performance comparison. No second device should be implied.
+The F03-008 dual local control remains pending because a second real device was
+not available.
+
+Dot later completed the owner-authorized real single-output AirPlay comparison
+using the same temporary containment pattern, official Debian Shairport Sync
+4.3.7-1 extracted with verified hashes, stdout PCM, the existing prefetch, and
+native `pw-play` directly targeting the exact Sony sink. No virtual route or
+second simulated device was used. The 60.059-second run produced 10,731,520
+input bytes and 10,649,600 output bytes; the 81,920-byte difference at planned
+stop consisted of bounded queue/in-flight data and is not evidence of playback
+loss. Post-start queue waits and empty polls were zero; producer maximum read
+was 0.415 ms, producer backpressure was 59.931 s over 770 waits, and output
+capacity waiting was 56.746 s over 646 calls, with 0.1285 s maximum write
+time. The user reported no cuts and adequate volume. These write metrics are
+not directly comparable to the dual bridge's independent harness. Cleanup
+verified no receiver, guard, listener, or residual route and preserved the
+default. The user perceived lower volume when both devices are used; this was
+not measured, and no volume or global setting was changed. The result narrows
+but does not prove a cause in dual-device scheduling, radio behavior, feeder
+differences, or hardware. A second real device is required for the next dual
+comparison.
+
+Dot also measured a private digital volume control on the same software base:
+two null sinks, a 6-second 440 Hz synthetic stereo tone, and stream-local
+300 ms latency. Stable RAM-monitor RMS medians were 1,272.79 for direct A and
+B, and 1,272.79 for both outputs of the real mono `module-combine-sink` route;
+the measured difference was 0.000 dB at 100% in this isolated graph. Sink and
+source-stream volumes remained at 100%, and default/STOPPED cleanup passed.
+This rules out an inherent gain division in that virtual 100% path only. It is
+not acoustic equality and does not explain possible per-sink/stream policy,
+profile, source, or device differences. No gain increase or global setting was
+applied. The next diagnostic is a virtual comparison of the existing combine
+route against the two-loopback L/R architecture, with equal source, latency,
+RMS, and gap measurements, before any second-device retest.
+
 ## DJ-F02-001 route volume scope
 
 F02-001 is the first authorized F02 work unit. It adds only typed application

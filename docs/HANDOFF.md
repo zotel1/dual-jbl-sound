@@ -378,7 +378,9 @@ configuration. The password is displayed only through the injected terminal
 callback and is never logged or persisted by the harness. Numeric samples with
 relative timestamps and input/output deltas are sampled every 2–5 seconds;
 PCM, raw logs, addresses, and identities are not stored. Cancellation,
-failure, and zero-input outcomes are reported separately. Cleanup uses
+failure, zero-input, and early-EOF outcomes are reported separately; only a
+full capture window with output is marked completed, and receiver failures do
+not claim cleanup success. Cleanup uses
 `RouteSessionManager.stop_owned()` under the session lock and only the route
 captured by this harness, then verifies the default sink is unchanged. A
 supervisor that does not terminate is not reported as clean; an external

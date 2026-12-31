@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from dataclasses import dataclass
 
@@ -86,6 +87,44 @@ class FailingSupervisor:
         raise RuntimeError("unexpected supervisor failure")
 
 
+class PostStartCancellationSupervisor:
+    """Request cancellation only after the route and receiver worker exist."""
+
+    def __init__(self, cancelled_event: threading.Event) -> None:
+        """Store the event that represents the user's post-start cancellation."""
+        self._cancelled_event = cancelled_event
+
+    def run(self, cancelled=lambda: False) -> None:
+        """Wait for the monitor to observe the explicit cancellation request."""
+        self._cancelled_event.set()
+        while not cancelled():
+            time.sleep(0.001)
+        raise AirPlaySupervisorCancelled("cancelled")
+
+
+class UnexpectedCancellationSupervisor:
+    """Raise a cancellation exception without a user or monitor request."""
+
+    def run(self, cancelled=lambda: False) -> None:
+        """Raise an unplanned cancellation immediately."""
+        del cancelled
+        raise AirPlaySupervisorCancelled("unexpected cancellation")
+
+
+class EarlyOutputSupervisor:
+    """Produce a short output burst and exit before the capture deadline."""
+
+    def __init__(self, diagnostics) -> None:
+        """Store the injected aggregate collector."""
+        self._diagnostics = diagnostics
+
+    def run(self, cancelled=lambda: False) -> None:
+        """Record a complete short burst without waiting for cancellation."""
+        del cancelled
+        self._diagnostics.record_input(4, 0.0)
+        self._diagnostics.record_output(4, 0.0)
+
+
 class TargetCheckingSupervisor(FakeSupervisor):
     """Recheck the target once to simulate a supervisor health callback."""
 
@@ -155,6 +194,20 @@ def test_gate_failure_prevents_discovery_and_route_start():
     assert manager.starts == []
 
 
+def test_pre_start_cancellation_has_no_mutation_and_no_default_claim():
+    """Cancel before containment or discovery without creating a route."""
+    gate = FakeGate()
+    manager = FakeRouteManager([])
+    report = _runner(gate, manager, lambda *_: FakeSupervisor()).run(
+        "Left headset", "Right headset", cancelled=lambda: True
+    )
+    assert report.status == "cancelled"
+    assert report.default_preserved is False
+    assert report.cleanup_succeeded is True
+    assert gate.calls == 0
+    assert manager.starts == []
+
+
 def test_exact_names_and_a2dp_are_required():
     """Reject identity queries or non-A2DP metadata before starting a route."""
     gate = FakeGate()
@@ -186,20 +239,21 @@ def test_owned_route_is_stopped_and_only_numeric_snapshots_are_returned():
     """Use the injected supervisor and clean the owned route after cancellation."""
     gate = FakeGate()
     manager = FakeRouteManager([])
+    cancelled_event = threading.Event()
     seen: list[tuple[object, int]] = []
 
     def factory(target_provider, diagnostics, latency_ms, password, gate):
         """Record the exact owned target and requested stream latency."""
         del diagnostics, password, gate
         seen.append((target_provider(), latency_ms))
-        return FakeSupervisor()
+        return PostStartCancellationSupervisor(cancelled_event)
 
     report = _runner(gate, manager, factory).run(
         "Left headset",
         "Right headset",
         latency_ms=500,
         duration_seconds=1,
-        cancelled=lambda: True,
+        cancelled=cancelled_event.is_set,
     )
 
     assert manager.starts == [(RouteMode.MONO, "Left headset", "Right headset")]
@@ -224,7 +278,7 @@ def test_replaced_route_is_not_stopped_by_the_old_harness_owner():
         return TargetCheckingSupervisor(target_provider)
 
     with pytest.raises(RouteSessionError, match="ownership changed"):
-        _runner(gate, manager, factory).run("Left headset", "Right headset", cancelled=lambda: True)
+        _runner(gate, manager, factory).run("Left headset", "Right headset")
 
     assert manager.stops == 0
 
@@ -258,7 +312,38 @@ def test_unexpected_supervisor_error_is_failed_not_cancelled():
     )
     assert report.status == "failed"
     assert report.receiver_error == "RuntimeError"
+    assert report.cleanup_succeeded is False
     assert manager.stops == 1
+
+
+def test_unexpected_cancellation_exception_is_failed():
+    """Treat an unrequested cancellation exception as a supervisor failure."""
+    gate = FakeGate()
+    manager = FakeRouteManager([])
+    report = _runner(gate, manager, lambda *_: UnexpectedCancellationSupervisor()).run(
+        "Left headset", "Right headset", duration_seconds=1
+    )
+    assert report.status == "failed"
+    assert report.receiver_error == "AirPlaySupervisorCancelled"
+    assert report.cleanup_succeeded is False
+
+
+def test_audio_ending_before_capture_deadline_is_not_reported_completed():
+    """Distinguish an early receiver EOF from a full-duration completion."""
+    gate = FakeGate()
+    manager = FakeRouteManager([])
+
+    def factory(target_provider, diagnostics, latency_ms, password, containment_gate):
+        """Build a short-lived output producer for the early-EOF case."""
+        del target_provider, latency_ms, password, containment_gate
+        return EarlyOutputSupervisor(diagnostics)
+
+    report = _runner(gate, manager, factory).run(
+        "Left headset", "Right headset", duration_seconds=60
+    )
+    assert report.status == "ended_early"
+    assert report.audio_observed is True
+    assert report.cleanup_succeeded is True
 
 
 def test_bridge_target_failure_still_cleans_the_started_route():

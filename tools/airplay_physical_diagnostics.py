@@ -122,11 +122,15 @@ class PhysicalDiagnosticRunner:
     ) -> DiagnosticReport:
         """Run one exact-name L/R trial and clean only its owned route."""
         self._validate_parameters(left_name, right_name, mode, latency_ms, duration_seconds)
+        if cancelled():
+            return DiagnosticReport((), "cancelled", None, False, False, True)
         self._verify_session_scope()
         if not self._gate.verified():
             raise PhysicalDiagnosticError("Fresh network containment is not verified.")
         self._validate_a2dp_targets(left_name, right_name)
         default_before = self._read_default_sink()
+        if cancelled():
+            return DiagnosticReport((), "cancelled", None, False, True, True)
         started = self._route_manager.start(mode, left_name, right_name)
         expected_started = BridgeTarget(started.handle.value, started.sink_name, mode.value)
         diagnostics = PcmStreamDiagnostics(clock=self._clock)
@@ -185,7 +189,10 @@ class PhysicalDiagnosticRunner:
                 try:
                     supervisor.run(lambda: stop_event.is_set() or cancelled())
                 except AirPlaySupervisorCancelled:
-                    supervisor_cancelled = True
+                    if stop_event.is_set() or cancelled():
+                        supervisor_cancelled = True
+                    else:
+                        receiver_error = "AirPlaySupervisorCancelled"
                 except Exception as error:
                     receiver_error = type(error).__name__
 
@@ -194,6 +201,7 @@ class PhysicalDiagnosticRunner:
             capture_deadline: float | None = None
             startup_deadline = worker_started + self._startup_timeout_seconds
             hard_deadline = startup_deadline + duration_seconds
+            capture_window_completed = False
             while worker.is_alive() and not cancelled():
                 now = time.monotonic()
                 deadline = min(
@@ -202,6 +210,7 @@ class PhysicalDiagnosticRunner:
                 )
                 remaining = deadline - now
                 if remaining <= 0:
+                    capture_window_completed = capture_deadline is not None
                     break
                 stop_event.wait(min(self._monitor_interval, remaining))
                 snapshot = add_sample()
@@ -235,7 +244,11 @@ class PhysicalDiagnosticRunner:
             if cancelled_by_user
             else "no_audio"
             if final_snapshot.input_bytes == 0
+            else "failed"
+            if final_snapshot.output_bytes == 0
             else "completed"
+            if capture_window_completed
+            else "ended_early"
         )
         return DiagnosticReport(
             tuple(samples),
@@ -243,7 +256,7 @@ class PhysicalDiagnosticRunner:
             receiver_error,
             final_snapshot.input_bytes > 0,
             True,
-            True,
+            receiver_error is None,
         )
 
     def _validate_a2dp_targets(self, left_name: str, right_name: str) -> None:

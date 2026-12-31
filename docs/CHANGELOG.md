@@ -166,8 +166,8 @@
 - Added an unprivileged, dependency-injected physical-diagnostics harness with
   exact display-name/A2DP validation, required injected containment-gate and
   private-session checks, bounded timestamped numeric snapshots/deltas, random
-  password display callback, distinct cancellation/failure/no-audio outcomes,
-  and lock-protected owned-route cleanup/default preservation checks.
+  password display callback, distinct cancellation/failure/no-audio/early-EOF
+  outcomes, and lock-protected owned-route cleanup/default preservation checks.
 - Added a dry-run-only CLI entry point; live execution cannot bypass injected
   containment, route, supervisor, or default-sink dependencies.
 

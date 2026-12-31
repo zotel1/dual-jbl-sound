@@ -206,7 +206,8 @@ mono route (L/R is explicit), starts through `RouteSessionManager`, samples
 numeric PCM aggregates with timestamps/deltas every 2–5 seconds, displays a
 generated password only through an injected terminal callback, and calls
 `stop_owned()` under the session lock before checking the default sink.
-Cancellation, failure, and no-audio outcomes remain distinct. The CLI is
+Cancellation, failure, no-audio, and early-EOF outcomes remain distinct; a
+receiver failure does not claim cleanup success. The CLI is
 dry-run only; live dependencies must be injected. No receiver, audio, network,
 firewall, microphone, or hardware test was run.
 

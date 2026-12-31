@@ -202,6 +202,21 @@ def test_bridge_stops_when_target_disappears_without_fallback():
     assert graph.links == []
 
 
+def test_bridge_health_rejects_dead_consumer_with_stale_graph():
+    """Reject a dead pw-play process even when graph resources look unchanged."""
+    graph = FakeGraph()
+    factory = FakeFactory(graph=graph)
+    bridge = OwnedPcmBridge(graph, factory, sleeper=lambda _: None)
+    bridge.start(_target(), "airplay_bridge_1")
+    factory.process.returncode = 1
+
+    with pytest.raises(PcmBridgeError, match="consumer"):
+        bridge.check_health()
+
+    graph.active = False
+    bridge.stop()
+
+
 def test_bridge_rejects_unexpected_graph_links():
     """Do not report success when the observed graph contains extra links."""
     graph = FakeGraph(links=[(99, 100)], linked=True)

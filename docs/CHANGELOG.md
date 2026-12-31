@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased — DJ-F02-002
+
+### Added
+
+- Added explicit `volume get/set` commands for active L/R playback streams.
+- Added named A/B volume profiles with strict private storage, atomic writes,
+  explicit apply, and verified best-effort rollback.
+
+### Limits
+
+- Profiles are not auto-applied; mono volume, latency, physical audibility, and
+  synchronization remain outside this work unit.
+- Recorded isolated CLI/profile validation, including safe missing-name
+  handling, protected legacy configuration, explicit apply, and the distinction
+  between named profiles and native PipeWire stream restoration.
+
 ## Unreleased — DJ-F02-001
 
 ### Added

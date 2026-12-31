@@ -271,6 +271,56 @@ barrier. No real host containment or AirPlay validation has occurred in this tas
 The plan covers only the declared Shairport classic TCP/UDP sockets; any
 additional socket must be added explicitly and re-verified.
 
+### DJ-F03-006 streaming performance
+
+Cristian authorized one real hotspot trial using a temporary, hash-verified
+Shairport Sync 4.3.7-1 extraction and the temporary firewall guard. The iPhone
+connected, 8,458,360 bytes of PCM reached the bridge, both substitute A2DP
+outputs were RUNNING, and audibility was confirmed on both outputs. Playback
+was intermittent, so the result is partial physical evidence only: it does
+not establish continuous playback, synchronization, latency, or general
+AirPlay compatibility. The receiver and guard were removed, the route reached
+STOPPED, the default output was preserved, and no package was installed.
+
+The observed path now uses bounded PCM batching and periodic rather than
+per-microchunk graph validation. The interval is deliberately finite and
+fail-closed; it does not allow fallback or sacrifice ownership checks. The
+intermittency root cause is unconfirmed and must be measured with synthetic
+steady PCM in an isolated virtual PipeWire setup before another physical run.
+
+The current branch also uses a 64 KiB bounded in-memory prebuffer with
+backpressure. The producer only reads receiver PCM/stderr; route, graph, and
+containment checks stay on the consumer/supervisor thread to avoid session-lock
+contention. A virtual run with 300 ms latency on the owned stream showed zero
+10 ms-bin gaps, but it is not physical AirPlay proof and does not change the
+global default. The 300 ms option is injected only by the isolated
+supervisor/benchmark harness; the runtime CLI remains at its existing default.
+`OwnedPcmBridge` now exposes a typed 100–1000 ms stream-local constructor
+option for that harness injection; no global or F02 latency setting changes.
+
+The next authorized physical retest using that owned-stream setting improved
+delivery substantially: 18,776,064 of 18,841,600 PCM bytes reached the bridge,
+the bounded queue held 65,536 bytes at intentional cancellation, and the
+average delivered rate was 177,122 B/s against 176,400 nominal. Cristian heard
+only occasional short interruptions and perceived near-synchrony; neither is a
+measurement or acceptance claim. Bluetooth/route error counters were zero and
+cleanup preserved STOPPED/default. The virtual 20-second run measured 120/90
+ms digital gaps, so zero-cut playback is still unproven.
+
+That isolated comparison is now available: the 10-second baseline sustained
+158,365 B/s with approximately 1,320/1,350 ms digital gaps; the optimized
+commit sustained 168,373 B/s with 190/190 ms gaps. A 20-second optimized run
+sustained 172,372 B/s with 170/180 ms gaps and exact byte counts. These are
+virtual measurements, not zero-cut or physical-audibility proof. Removing the
+virtual route during streaming failed closed, removed the stream without an
+observed fallback, and preserved STOPPED/default state.
+
+As a control, a separate authorized 15-second synthetic tone sent directly to
+the native owned local route remained continuous and audible on both substitute
+A2DP outputs, with clean STOPPED/default preservation. It bypassed AirPlay and
+the supervisor, so it is not an AirPlay acceptance result; it narrows the
+current focus to receiver/feeder/supervisor cost or wireless input.
+
 ## DJ-F02-001 route volume scope
 
 F02-001 is the first authorized F02 work unit. It adds only typed application

@@ -43,6 +43,7 @@ class FakeBridge:
     pcm: bytearray = field(default_factory=bytearray)
     fail_health_after: int | None = None
     health_calls: int = 0
+    read_size: int = 65536
 
     def start(self, target: BridgeTarget, stream_name: str) -> None:
         """Record the exact target before accepting PCM."""
@@ -53,7 +54,7 @@ class FakeBridge:
     def write_from(self, source) -> None:
         """Consume all source frames without persisting them outside the fake."""
         while True:
-            chunk = source.read(64)
+            chunk = source.read(self.read_size)
             if not chunk:
                 return
             self.pcm.extend(chunk)
@@ -113,6 +114,8 @@ class ReceiverFactory:
 
     payload: bytes = b"\x00\x01\x02\x03"
     stderr_payload: bytes = b""
+    chunks: tuple[bytes, ...] = ()
+    chunk_delay: float = 0.0
     fail_after_poll: int | None = None
     exit_after_poll: int | None = 2
     delay: float = 0.0
@@ -126,7 +129,20 @@ class ReceiverFactory:
         self.calls.append(args)
         stdout_read, stdout_write = os.pipe()
         stderr_read, stderr_write = os.pipe()
-        if self.delay:
+        if self.chunks:
+            def deliver_chunks() -> None:
+                """Deliver bounded PCM chunks with a paced synthetic pause."""
+                try:
+                    for chunk in self.chunks:
+                        os.write(stdout_write, chunk)
+                        if self.chunk_delay:
+                            time.sleep(self.chunk_delay)
+                except OSError:
+                    return
+                os.close(stdout_write)
+
+            threading.Thread(target=deliver_chunks, daemon=True).start()
+        elif self.delay:
             def deliver() -> None:
                 """Deliver finite PCM after a bounded test delay."""
                 time.sleep(self.delay)

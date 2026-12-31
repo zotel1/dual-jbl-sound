@@ -9,7 +9,7 @@ import pytest
 from dual_jbl_sound.domain import RouteMode, RouteOutputRole, VolumePercent
 from dual_jbl_sound.pipewire_adapter import PipeWireAudioAdapter
 from dual_jbl_sound.ports import AudioAdapterError
-from dual_jbl_sound.route_session import RouteSessionManager
+from dual_jbl_sound.route_session import RouteSessionError, RouteSessionManager
 from dual_jbl_sound.session_store import SessionStore
 from tests.test_pipewire_dual_route import StatefulRunner, _request, _sinks
 
@@ -24,6 +24,8 @@ class VolumeRunner(StatefulRunner):
         self.readback_mismatch = False
         self.duplicate_streams = False
         self.set_error = False
+        self.fail_on_second_set = False
+        self.set_count = 0
         self.invalid_volume = False
         self.volume_payload: dict[str, object] | None = None
         self.after_set = None
@@ -32,7 +34,10 @@ class VolumeRunner(StatefulRunner):
         """Implement only the playback volume command in addition to pactl reads."""
         if args[:2] == ["pactl", "set-sink-input-volume"]:
             self.calls.append(args)
+            self.set_count += 1
             if self.set_error:
+                return self._completed(args, returncode=1)
+            if self.fail_on_second_set and self.set_count == 2:
                 return self._completed(args, returncode=1)
             if not self.readback_mismatch:
                 self.volumes[int(args[2])] = int(args[3].removesuffix("%"))
@@ -208,3 +213,15 @@ def test_session_manager_holds_lock_for_cross_process_volume(tmp_path):
 
     assert second.set_volume(RouteOutputRole.B, VolumePercent(0)) == VolumePercent(0)
     assert second.get_volume(RouteOutputRole.B) == VolumePercent(0)
+
+
+def test_session_manager_sets_both_and_rolls_back_if_b_fails(tmp_path):
+    """Restore both observed values when the second output cannot be applied."""
+    runner = VolumeRunner()
+    manager = RouteSessionManager(_adapter(runner), SessionStore(tmp_path))
+    manager.start(RouteMode.LR, "Speaker one", "Speaker two")
+    runner.fail_on_second_set = True
+
+    with pytest.raises(RouteSessionError, match="restored"):
+        manager.set_volumes(VolumePercent(20), VolumePercent(80))
+    assert manager.get_volumes() == (VolumePercent(100), VolumePercent(100))

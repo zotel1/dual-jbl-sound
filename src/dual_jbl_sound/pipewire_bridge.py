@@ -111,10 +111,6 @@ class PipeWireBridgeGraph(BridgeGraph):
             serial,
         )
 
-    def link(self, source_port: int, sink_port: int) -> None:
-        """Link two freshly observed numeric ports with the default pw-link mode."""
-        self._run_link(["pw-link", str(self._port(source_port)), str(self._port(sink_port))])
-
     def _dump(self) -> list[Mapping[str, Any]]:
         """Run pw-dump and parse only a bounded JSON list of objects."""
         try:
@@ -267,26 +263,3 @@ class PipeWireBridgeGraph(BridgeGraph):
             if type(output) is int and type(input_port) is int and {output, input_port} & ports:
                 links.append((output, input_port))
         return tuple(sorted(links))
-
-    def _run_link(self, args: list[str]) -> None:
-        """Run one fixed numeric pw-link command without exposing command output."""
-        try:
-            result = self._runner(
-                args,
-                capture_output=True,
-                check=False,
-                shell=False,
-                text=True,
-                timeout=self._timeout,
-            )
-        except (FileNotFoundError, PermissionError, OSError, subprocess.TimeoutExpired) as error:
-            raise PcmBridgeError("PipeWire link operation failed safely.") from error
-        if result.returncode != 0:
-            raise PcmBridgeError("PipeWire link operation failed safely.")
-
-    @staticmethod
-    def _port(value: int) -> int:
-        """Validate one ephemeral port ID before putting it in argv."""
-        if type(value) is not int or not 0 <= value <= 2**32 - 1:
-            raise PcmBridgeError("PipeWire port identity is invalid.")
-        return value

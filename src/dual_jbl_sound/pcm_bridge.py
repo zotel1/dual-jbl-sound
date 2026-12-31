@@ -38,16 +38,13 @@ class BridgeGraphSnapshot:
 
 
 class BridgeGraph(Protocol):
-    """Inspect and link only the exact ports observed for one bridge stream."""
+    """Inspect only the exact route and stream resources owned by the bridge."""
 
     def inspect(self, target: BridgeTarget, stream_name: str) -> BridgeGraphSnapshot:
         """Return a fresh route and graph snapshot without changing resources."""
 
     def set_process_pid(self, pid: int) -> None:
         """Bind subsequent graph observations to the owned consumer process."""
-
-    def link(self, source_port: int, sink_port: int) -> None:
-        """Create one exact observed link."""
 
 class BridgeProcess(Protocol):
     """Describe the limited process surface used by the bridge."""
@@ -75,21 +72,22 @@ class BridgeProcessFactory(Protocol):
         """Start one process whose stdin accepts raw PCM."""
 
 
-def build_pw_play_argv(stream_name: str) -> tuple[str, ...]:
-    """Build the fixed no-autoconnect pw-play command for one safe stream name."""
-    if not isinstance(stream_name, str) or not stream_name or len(stream_name) > 64:
-        raise PcmBridgeError("Bridge stream name is invalid.")
+def build_pw_play_argv(sink_name: str, stream_name: str) -> tuple[str, ...]:
+    """Build pw-play argv targeting one exact safe sink and stream name."""
     safe_characters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-"
-    if any(character not in safe_characters for character in stream_name):
-        raise PcmBridgeError("Bridge stream name contains unsafe characters.")
+    for label, value in (("sink", sink_name), ("stream", stream_name)):
+        if not isinstance(value, str) or not value or len(value) > 128:
+            raise PcmBridgeError(f"Bridge {label} name is invalid.")
+        if any(character not in safe_characters for character in value):
+            raise PcmBridgeError(f"Bridge {label} name contains unsafe characters.")
     properties = (
-        f"node.name={stream_name} node.autoconnect=false "
+        f"node.name={stream_name} "
         "node.dont-reconnect=true node.dont-fallback=true"
     )
     return (
         "pw-play",
         "--raw",
-        "--target=0",
+        f"--target={sink_name}",
         "--rate=44100",
         "--channels=2",
         "--channel-map=FL,FR",
@@ -143,7 +141,7 @@ class OwnedPcmBridge:
         self._validate_snapshot(
             target, self._graph.inspect(target, stream_name), stream_name, False
         )
-        process = self._process_factory(build_pw_play_argv(stream_name))
+        process = self._process_factory(build_pw_play_argv(target.sink_name, stream_name))
         self._process = process
         self._target = target
         self._stream_name = stream_name
@@ -155,30 +153,14 @@ class OwnedPcmBridge:
             assert snapshot.stream_ports is not None and snapshot.sink_ports is not None
             self._stream_serial = snapshot.stream_serial
             links = tuple(zip(snapshot.stream_ports, snapshot.sink_ports, strict=True))
-            for index, (source_port, sink_port) in enumerate(links):
-                fresh = self._graph.inspect(target, stream_name)
-                self._validate_snapshot(
-                    target,
-                    fresh,
-                    stream_name,
-                    False,
-                    self._stream_serial,
-                    links[:index],
-                )
-                if (
-                    fresh.stream_ports != snapshot.stream_ports
-                    or fresh.sink_ports != snapshot.sink_ports
-                ):
-                    raise PcmBridgeError("PCM bridge ports changed before linking.")
-                self._graph.link(source_port, sink_port)
-                self._wait_for_links(
-                    target,
-                    stream_name,
-                    links[: index + 1],
-                    self._stream_serial,
-                    snapshot.stream_ports,
-                    snapshot.sink_ports,
-                )
+            self._wait_for_links(
+                target,
+                stream_name,
+                links,
+                self._stream_serial,
+                snapshot.stream_ports,
+                snapshot.sink_ports,
+            )
             self._links = links
             final = self._graph.inspect(target, stream_name)
             self._validate_snapshot(target, final, stream_name, True, self._stream_serial)

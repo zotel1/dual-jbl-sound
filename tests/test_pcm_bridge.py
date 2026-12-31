@@ -42,6 +42,10 @@ class FakeGraph:
     def set_process_pid(self, pid: int) -> None:
         """Record the owned fake process identity."""
         self.process_pid = pid
+        if not self.links and not self.linked:
+            self.links = list(zip(self.stream_ports, self.sink_ports, strict=True))
+            self.linked = True
+            self.link_visibility_remaining = self.link_visibility_delay
 
     def inspect(self, target: BridgeTarget, stream_name: str) -> BridgeGraphSnapshot:
         """Return the current deterministic graph snapshot."""
@@ -63,16 +67,6 @@ class FakeGraph:
             visible_links if self.linked else (),
             self.stream_serial,
         )
-
-    def link(self, source_port: int, sink_port: int) -> None:
-        """Record one exact graph link."""
-        self.linked = True
-        self.links.append((source_port, sink_port))
-        self.link_visibility_remaining = self.link_visibility_delay
-
-    def unlink(self, source_port: int, sink_port: int) -> None:
-        """Remove one exact graph link."""
-        self.links.remove((source_port, sink_port))
 
 
 @dataclass
@@ -127,18 +121,18 @@ def _target() -> BridgeTarget:
     return BridgeTarget("route-handle", "dual_sink", "lr")
 
 
-def test_pw_play_argv_disables_automatic_connection():
-    """Build raw S16LE stereo argv with no default target or shell."""
-    assert build_pw_play_argv("airplay_bridge_1") == (
+def test_pw_play_argv_targets_exact_sink_without_fallback():
+    """Build raw S16LE stereo argv targeting one exact sink."""
+    assert build_pw_play_argv("dual_sink", "airplay_bridge_1") == (
         "pw-play",
         "--raw",
-        "--target=0",
+        "--target=dual_sink",
         "--rate=44100",
         "--channels=2",
         "--channel-map=FL,FR",
         "--format=s16",
         "-P",
-        "node.name=airplay_bridge_1 node.autoconnect=false node.dont-reconnect=true "
+        "node.name=airplay_bridge_1 node.dont-reconnect=true "
         "node.dont-fallback=true",
         "-",
     )
@@ -154,7 +148,7 @@ def test_bridge_starts_links_streams_and_writes_complete_frames():
     bridge.write_from(io.BytesIO(b"\x00\x01\x02\x03" * 3))
 
     assert graph.links == []
-    assert factory.calls[0][2] == "--target=0"
+    assert factory.calls[0][2] == "--target=dual_sink"
     assert factory.process.stdin.getvalue() == b"\x00\x01\x02\x03" * 3
 
 
@@ -231,8 +225,10 @@ def test_bridge_maps_process_failure_without_raw_details():
         bridge.write_from(io.BytesIO())
 
 
-@pytest.mark.parametrize("name", ["", "bad name", "bad;name", "x" * 65])
-def test_pw_play_rejects_unsafe_stream_name(name: str):
-    """Reject names that could alter properties or exceed bounded ownership."""
+@pytest.mark.parametrize("name", ["", "bad name", "bad;name", "x" * 129])
+def test_pw_play_rejects_unsafe_names(name: str):
+    """Reject sink or stream names that could alter target ownership."""
     with pytest.raises(PcmBridgeError):
-        build_pw_play_argv(name)
+        build_pw_play_argv(name, "airplay_bridge_1")
+    with pytest.raises(PcmBridgeError):
+        build_pw_play_argv("dual_sink", name)

@@ -82,16 +82,6 @@ def test_graph_parses_owned_stream_and_exact_channel_links():
     assert set(snapshot.links) == {(201, 101), (202, 102)}
 
 
-def test_graph_uses_fixed_numeric_pw_link_argv():
-    """Link only the explicitly observed numeric ports in default mode."""
-    runner = FakeRunner()
-    graph = _graph(runner)
-
-    graph.link(201, 101)
-
-    assert runner.calls[-1] == ["pw-link", "201", "101"]
-
-
 def test_graph_rejects_wrong_pid_and_wrong_stream_class():
     """Refuse a preexisting or foreign stream even when its name collides."""
     runner = FakeRunner()
@@ -128,15 +118,4 @@ def test_graph_returns_inactive_when_session_validator_rejects():
     snapshot = graph.inspect(BridgeTarget("route", "dual_sink", "lr"), "airplay_bridge_1")
 
     assert snapshot.route_active is False
-    assert runner.calls == []
-
-
-def test_graph_rejects_invalid_port_ids_without_command():
-    """Reject caller-supplied IDs outside the bounded unsigned range."""
-    runner = FakeRunner()
-    graph = _graph(runner)
-
-    with pytest.raises(PcmBridgeError):
-        graph.link(-1, 101)
-
     assert runner.calls == []

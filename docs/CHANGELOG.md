@@ -159,6 +159,22 @@
 - All isolated runs cleaned up their resources and preserved STOPPED/default
   state. Real AirPlay and physical validation remain separate work.
 
+## Unreleased — DJ-F03-010
+
+### Added
+
+- Documented the unchanged-production comparison between the current
+  `module-combine-sink` mono route and an experimental stereo null-sink plus two
+  stereo-loopback route. Two isolated 60-second runs transferred exact bytes,
+  observed zero 10 ms digital gaps in active windows, detected all 11 markers,
+  and measured under 0.6% channel differences in the virtual graph.
+
+### Limits
+
+- The comparison remains virtual evidence only; it does not establish
+  Bluetooth, acoustic, radio, or synchronization behavior, and it does not
+  select a production winner. Capture startup/drain spans differ explicitly.
+
 ## Unreleased — DJ-F03-009
 
 ### Added

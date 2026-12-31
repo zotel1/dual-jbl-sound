@@ -278,6 +278,42 @@ gain or global setting was changed. The next step is a virtual combine-versus-
 two-loopback comparison with matched RMS/gap/latency controls before another
 dual-device trial.
 
+## DJ-F03-010 mono architecture comparison
+
+Production remains unchanged. The planned virtual comparison uses two private
+48 kHz null sinks and the same synthetic 44.1 kHz stereo source (440 Hz L,
+880 Hz R) at 300 ms: the current `module-combine-sink` route versus one stereo
+null sink feeding two stereo loopbacks with both endpoints fixed, `remix=no`,
+explicit FL/FR properties, and no fallback. The two-loopback path is
+experimental and does not replace the product route.
+
+Dot completed two separate private runs with isolated runtime/config/state/data
+paths, separate DBus addresses, PipeWire 1.4.2, WirePlumber 0.5.8,
+PipeWire-Pulse, and only the two test null sinks. Each used 6,000 paced 10 ms
+blocks of identical 44.1 kHz S16LE stereo PCM (440 Hz L, 880 Hz R, amplitude
+1,800), 100 ms doubled-amplitude markers every 5 seconds from 5 through 55 s,
+and 300 ms stream-local latency. Both routes transferred exactly 10,584,000
+input/output bytes; wall times were 61.174/61.124 s. Post-start waits were
+56.306/56.316 s and ended with data, not underruns. Queue high-water/current
+was 56,448/0 and 54,684/0 bytes, producer max read 15.468/14.718 ms, maximum
+write 109.672/104.114 ms, and capacity waits zero in both.
+
+Both monitor pairs had zero 10 ms digital gaps in the captured active/steady
+windows. Active capture spans were 59,050/59,170 ms for combine and
+59,090/59,130 ms for loopbacks, so startup/drain differences remain explicit.
+RMS L/R medians by destination were combine A 1,273.51/1,270.51, combine B
+1,276.83/1,275.97, loopback A 1,269.02/1,275.48, and loopback B
+1,272.63/1,269.62; same-destination channel differences were below 0.6%.
+All 11 markers were detected on both destinations and drift was 0 ms relative
+to the first marker at 10 ms resolution. This is virtual stereo duplication
+only, not acoustic synchronization or Bluetooth/radio evidence, and no
+production winner is selected. Default, STOPPED state, null sinks, modules,
+and temporary files were cleaned. An initial loopback preflight failed safely
+due to missing `pulse.module.id` ownership parsing; no audio started, and the
+corrected run verified module ownership with that property and source/sink
+indices. The next candidate is an opt-in experimental backend only; the
+production default must not change without further evidence.
+
 ## Verified repository state
 
 - F01-005 is integrated in `dev` at `1dfa3a45105f4f79dfa7f6cd06d37117b0893605`

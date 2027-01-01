@@ -174,6 +174,12 @@ def test_dry_run_validates_parameters_without_inspecting_devices(capsys):
     assert "parameters validated; devices not inspected" in output
 
 
+def test_dry_run_accepts_750_ms_latency(capsys):
+    """Accept 750 ms only as an explicit diagnostic stream setting."""
+    assert main(["--left", "A", "--right", "B", "--latency-ms", "750", "--dry-run"]) == 0
+    assert "latency=750ms" in capsys.readouterr().out
+
+
 def test_dry_run_rejects_invalid_duration_before_any_device_access():
     """Reject invalid dry-run parameters through the CLI parser."""
     with pytest.raises(SystemExit) as error:
@@ -263,6 +269,31 @@ def test_owned_route_is_stopped_and_only_numeric_snapshots_are_returned():
     assert report.default_preserved is True
     assert report.status == "cancelled"
     assert all(isinstance(item.snapshot, PcmDiagnosticsSnapshot) for item in report.samples)
+
+
+def test_explicit_750_ms_latency_reaches_supervisor_factory():
+    """Pass the supported 750 ms stream latency without changing the default."""
+    gate = FakeGate()
+    manager = FakeRouteManager([])
+    cancelled_event = threading.Event()
+    seen: list[int] = []
+
+    def factory(target_provider, diagnostics, latency_ms, password, containment_gate):
+        """Record the requested latency and cancel the fake session."""
+        del target_provider, diagnostics, password, containment_gate
+        seen.append(latency_ms)
+        return PostStartCancellationSupervisor(cancelled_event)
+
+    report = _runner(gate, manager, factory).run(
+        "Left headset",
+        "Right headset",
+        latency_ms=750,
+        duration_seconds=1,
+        cancelled=cancelled_event.is_set,
+    )
+
+    assert report.status == "cancelled"
+    assert seen == [750]
 
 
 def test_replaced_route_is_not_stopped_by_the_old_harness_owner():

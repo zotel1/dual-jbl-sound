@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased — DJ-F03-012 diagnostic preparation
+
+### Changed
+
+- The unprivileged physical-diagnostics harness accepts an explicit 750 ms
+  stream-local latency setting; the default remains 300 ms and 500 ms remains
+  supported. This does not change product routing or global latency.
+
+### Evidence
+
+- The authorized 60-second mono AirPlay trial with the original combine route
+  completed and cleaned up safely, but Cristian perceived intermittent cuts and
+  the Sony output as subjectively more delayed. Aggregate counters showed no
+  post-start queue waits or empty episodes; this does not establish a cause,
+  synchronization, or an improvement at 750 ms.
+
 ## Unreleased — DJ-F03-003
 
 ### Added

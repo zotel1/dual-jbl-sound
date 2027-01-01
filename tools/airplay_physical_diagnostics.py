@@ -294,8 +294,8 @@ class PhysicalDiagnosticRunner:
             mode = RouteMode(mode)
         except (TypeError, ValueError) as error:
             raise PhysicalDiagnosticError("Diagnostic mode must be mono or lr.") from error
-        if type(latency_ms) is not int or latency_ms not in {300, 500}:
-            raise PhysicalDiagnosticError("Diagnostic latency must be 300 or 500 ms.")
+        if type(latency_ms) is not int or latency_ms not in {300, 500, 750}:
+            raise PhysicalDiagnosticError("Diagnostic latency must be 300, 500, or 750 ms.")
         if type(duration_seconds) not in {int, float} or not 1 <= duration_seconds <= 600:
             raise PhysicalDiagnosticError("Diagnostic duration must be between 1 and 600 seconds.")
 
@@ -306,7 +306,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--left", required=True, help="Exact left A2DP display name")
     parser.add_argument("--right", required=True, help="Exact right A2DP display name")
     parser.add_argument("--mode", choices=("mono", "lr"), default="mono")
-    parser.add_argument("--latency-ms", type=int, choices=(300, 500), default=300)
+    parser.add_argument("--latency-ms", type=int, choices=(300, 500, 750), default=300)
     parser.add_argument("--duration-seconds", type=float, default=60.0)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)

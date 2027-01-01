@@ -716,3 +716,127 @@ Shairport's backend, long-term timing, or acoustic synchronization. The policy
 selected `auto_null` during teardown, so default preservation was not accepted
 as a product result. PulseAudio remains experimental and is not a production
 replacement for stdout.
+
+## DJ-F04-001 Bluetooth input feasibility
+
+F04 is the active next phase by owner decision; AirPlay remains paused. This
+entry records a feasibility plan only. On the current Debian host, the
+read-only preconditions reported by Dot are BlueZ 5.84, PipeWire 1.4.2,
+WirePlumber 0.5.8, a powered controller, Bluetooth Audio Source UUID 110a and
+Audio Sink UUID 110b, pairable/discoverable disabled, and no current A2DP
+outputs at the initial feasibility inspection. Later owner-authorized
+observations are recorded below; this task does not change Bluetooth state.
+
+The expected phone-to-host direction is the Debian A2DP sink role plus a
+dynamic PipeWire source stream. PipeWire 1.4.2 normally exposes the remote
+A2DP source as `Stream/Output/Audio` with
+`api.bluez5.profile=a2dp-source`; it is not a phone `Audio/Sink` monitor.
+HFP/HSP microphone capture is out of scope. The current product code only
+discovers/owns output sinks and does not yet model ingress source ownership or
+fail-closed teardown.
+
+The proposed path is: owner-operated pairing without playback; read-only exact
+BlueZ/PipeWire graph discovery; if the dynamic node appears only after playback,
+use a low-volume, explicitly consented source test; verify its exact profile,
+class, serial, ports, and links before any routing; then one-output ingress
+validation, mono dual-output validation, optional L/R validation, and
+target-loss/default/cleanup checks. A future
+adapter must connect only the exact Bluetooth monitor to the owned route
+virtual sink, verify source/target/link ownership, reject ambiguity and HFP,
+and never move another stream or use the default sink. Phone-to-host plus two
+host-to-headphone A2DP links is a three-link stress condition, not a
+synchronization guarantee. No implementation or physical acceptance claim is
+made yet.
+
+### F04-001 source-model correction
+
+The phone-input feasibility model is corrected: a remote A2DP source produces
+a dynamic PipeWire Bluetooth media stream, not an `Audio/Sink` monitor. In
+PipeWire 1.4.2 the default class is `Stream/Output/Audio`; `Audio/Source`
+requires explicit `bluez5.media-source-role=input`. WirePlumber may auto-link
+the source stream to the default sink, which is a fail-closed routing risk.
+
+The future read-only preflight must inspect the exact BlueZ device/profile,
+node class, serial, ports, and current links after pairing. If the node appears
+only after playback, use a low-volume test only with explicit owner consent and
+abort on wrong/default routing. No source-role policy change is part of F04-001.
+Primary references are the PipeWire 1.4.2 BlueZ sources:
+https://raw.githubusercontent.com/PipeWire/pipewire/1.4.2/spa/plugins/bluez5/bluez5-device.c
+and
+https://raw.githubusercontent.com/PipeWire/pipewire/1.4.2/spa/plugins/bluez5/media-source.c.
+
+## DJ-F04-001 real Bluetooth source observation
+
+Cristian paired the phone manually. A read-only observation found three
+connected Bluetooth devices, two remote headphone sinks with `a2dp-sink`
+profiles in SUSPENDED state, and a phone `audio-gateway` card. The phone's
+active node was `Stream/Output/Audio` with `api.bluez5.profile=a2dp-source` and
+SBC; two active links led to the internal ALSA sink. The owner confirmed phone
+music was audible on Debian, and the dynamic source disappeared when playback
+paused.
+
+After explicit authorization, only the observed phone sink-input was moved to
+the Sony sink for 30 seconds. It reached RUNNING, then the source stream
+vanished on its own; playback was interrupted and ended. The connected devices
+remained connected, default and volume were unchanged, and no active route or
+stream remained. This is transport evidence only: it does not establish RF,
+codec, WirePlumber, PipeWire, or triple-stream causality/compatibility.
+
+Next control proposal: power off the second headphone and measure only the
+phone-to-host-to-one-headphone path. Correlate read-only BlueZ card/transport
+state, PipeWire node/link/xrun counters, codec state, and WirePlumber target or
+stream-restore metadata with relative timestamps. Do not capture PCM, raw logs,
+private IDs, or alter defaults/configuration.
+
+### Owner-invoked dual-input harness
+
+A temporary, unprivileged harness was prepared outside the repository at
+`/tmp/djs-bt-dual.o66Y8Y/harness.py` (SHA-256
+`9483b1332e0fef1fd4043e75223a6571c05cebba21c21015038b0c61f1377a36`). It is
+not production code and has not been run. After the owner confirms the phone
+and both A2DP headphones are connected, it requires exact display names,
+records the default sink, rejects unrelated playback, starts the existing
+mono combine route, and moves only the one observed phone sink-input to that
+owned virtual sink. It checks the exact source node/profile/serial, target,
+links, both selected sink states, and bounded cleanup. Restoration is attempted
+only if the same source identity still targets the owned sink; route cleanup
+uses `stop_owned` and verifies the default is unchanged. It does not pair,
+discover, change profiles, alter volume/mute/default, or store audio/private
+identifiers. The manual command is:
+
+`/usr/bin/python3 -I -B /tmp/djs-bt-dual.o66Y8Y/harness.py --left "<exact output A>" --right "<exact output B>" --seconds 60`
+
+No physical dual-input acceptance is claimed until that owner-invoked run is
+completed and independently reviewed.
+
+## F04-001 owner-authorized dual-input result
+
+The original mono combine route was exercised manually for 60.3 seconds with
+the phone A2DP source and both headphone sinks. The exact source identity and
+serial stayed present, two source-to-owned-sink links were observed, both A2DP
+outputs were RUNNING, and all three Bluetooth devices were connected. Cleanup
+restored the source's original sink, stopped the route, preserved the default,
+and removed owned resources. Both outputs were audible to the owner, but
+intermittent cuts remained. This does not establish continuous playback,
+acoustic synchronization, or a cause. BlueZ 5.84 remains unchanged by owner
+decision.
+
+### Buffering investigation boundary
+
+PipeWire 1.4.2 `media-source.c` derives a decoder-buffer target from transport
+timing and `clock.quantum-limit`; when decoded data is shorter than a graph
+buffer, it pads the remainder with silence. The installed BlueZ SPA plugin
+contains `clock.quantum-limit` and `bluez5.media-source-role`, but no
+`bluez5.decode-buffer.latency` property was found in its strings. Do not use
+newer-version properties without version evidence. Buffer tuning could reduce
+jitter exposure, but cannot recover packets already lost and must not be
+presented as a synchronization fix. No system or persistent tuning was made.
+
+### Mobile-app feasibility
+
+Official iOS documentation describes multi-route and A2DP output, but its
+`dualRoute` mode is for input/output-capable secondary routes rather than a
+general pair of A2DP outputs. Android documents simultaneous multi-device
+routing as a privileged-app capability. The product therefore keeps the
+Debian Bluetooth-ingress path as the practical F04 direction; mobile APIs do
+not provide a universal unprivileged replacement.

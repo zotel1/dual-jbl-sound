@@ -456,3 +456,17 @@ hardware changes are involved.
 - iOS/Android app routing was assessed as non-portable for arbitrary two-A2DP
   output: iOS documents A2DP output and constrained multi-route modes, while
   Android's combined routing is a privileged-app capability.
+
+## Unreleased — DJ-F04-002 stability diagnostics
+
+- Defined three mutually exclusive input modes: local Debian audio, Bluetooth
+  phone ingress, and experimental AirPlay. Automatic switching and UI/API
+  selection remain out of scope; the existing dual engine is not duplicated.
+- Added `tools/bluetooth_stability_diagnostics.py`, a read-only aggregate
+  collector with hermetic tests. It compares source identity/topology,
+  connectivity, RUNNING sinks, exposed error deltas, and default changes over
+  a bounded owner-run interval without storing PCM, raw logs, or private IDs.
+- The diagnostic protocol covers local dual, phone-to-internal, phone-to-Sony,
+  and phone-to-dual cases. It explicitly treats decoder silence padding as a
+  limitation and does not infer RF cause, synchronization, or continuity from
+  zero counters.

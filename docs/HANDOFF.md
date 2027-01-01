@@ -920,3 +920,40 @@ portable two-A2DP application contract for this product:
 <https://developer.apple.com/documentation/avfaudio/avaudiosession/multiroute>
 <https://developer.apple.com/documentation/avfaudio/avaudiosession/mode-swift.struct/dualroute>
 <https://source.android.com/docs/core/audio/combined-audio-routing>.
+
+## DJ-F04-002 Bluetooth stability diagnostics
+
+The product now has an explicit input-selection design, not automatic source
+switching:
+
+1. **Local Debian audio** remains the existing local playback path.
+2. **Bluetooth ingress** means one exact phone `a2dp-source` stream entering the
+   owned route; it is not a microphone and is rejected when absent or ambiguous.
+3. **AirPlay** remains the experimental, containment-gated path from F03; it is
+   not mixed with Bluetooth ingress.
+
+Only one input mode may be selected for a session. No UI/API selector was added
+in this diagnostic unit, and no mode may silently take over another active
+stream. The original combine engine and BlueZ 5.84 remain unchanged.
+
+`tools/bluetooth_stability_diagnostics.py` is a read-only aggregate collector.
+It samples `pactl` sink/sink-input JSON, `pw-dump`, the connected-device count,
+and the default sink through fixed commands. It retains no raw output, PCM,
+MACs, names, song metadata, or private identifiers. It reports only samples,
+source presence/disappearance and identity changes, target/topology changes,
+connected-device and RUNNING-sink ranges, exposed source error-counter deltas,
+and default changes. Error counters are only evidence when the backend exposes
+them; decoder silence padding can hide missing packets.
+
+Recommended owner-run protocol, 90--120 seconds per case, with no route change
+performed by the collector:
+
+- `local-dual`: local Debian synthetic source to the existing dual route;
+- `phone-internal`: phone A2DP source to the internal sink;
+- `phone-sony`: phone A2DP source to one headphone;
+- `phone-dual`: phone A2DP source to the original dual route.
+
+Run cases separately, label them externally, and compare aggregate output only.
+Do not infer RF cause, synchronization, or continuity from this tool. If the
+collector cannot expose an xrun/error counter, record that limitation rather
+than treating zero as proof of clean audio.

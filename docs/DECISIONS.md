@@ -211,3 +211,19 @@ Digital RMS similarity is insufficient to overturn the result because it does
 not establish acoustic continuity or identify the fault. The production mono
 default therefore remains `module-combine-sink`; no experimental code is to be
 merged or made user-facing without a new owner-approved investigation.
+
+## DJ-F04-002 — Explicit mutually exclusive audio inputs
+
+**Decision:** Keep local Debian playback, Bluetooth phone ingress, and
+containment-gated AirPlay as three explicit, mutually exclusive session modes.
+Do not add automatic source switching or duplicate the dual routing engine.
+
+**Reason:** Bluetooth ingress has real transport evidence but intermittent cuts;
+AirPlay remains experimental; silently adopting or mixing sources would weaken
+ownership and make failures difficult to attribute.
+
+**Diagnostics:** Use aggregate-only, read-only snapshots for separately labeled
+90--120 second comparisons. Record source identity/topology changes,
+connectivity, exposed error deltas, and default preservation without storing
+PCM, raw logs, MACs, or song metadata. Treat decoder silence padding as a
+measurement limitation, not proof of a clean transport.

@@ -373,3 +373,14 @@ hardware changes are involved.
 - Recorded the experimental stereo-loopback mono candidate as NO-GO for product
   promotion after physical comparison; the original combine-sink mono route
   remains the supported implementation.
+
+### Latest physical result
+
+- The authorized 1000 ms / 128 KiB run completed and cleaned up safely, but
+  intermittent cuts remained, perceived roughly every 7 and 3 seconds after
+  the first 7 seconds. Input/output were 10,780,672 / 10,649,600 bytes; the
+  131,072-byte residual queue matched the configured high-water bound. There
+  were no startup or post-start queue waits or empty episodes. Producer
+  maximum wait was 0.1120 s; write maximum was 0.1612 s across 319 waits and
+  10.0317 s accumulated. This does not establish a cause, radio attribution,
+  synchronization, or improvement from 1000 ms.

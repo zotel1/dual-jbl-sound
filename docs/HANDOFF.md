@@ -672,3 +672,23 @@ Decision: keep `module-combine-sink` as the only product mono implementation;
 do not expose, default, merge, or physically retest the experimental topology
 without a new explicit decision. No MACs, IPs, ephemeral IDs, raw logs, or
 recordings are included.
+
+### DJ-F03-012 latest physical diagnostic
+
+The authorized 1000 ms / 128 KiB AirPlay run completed with cleanup and the
+original default preserved, but intermittent cuts remained, perceived roughly
+every 7 and 3 seconds after the first 7 seconds. It transferred 10,780,672
+input and 10,649,600 output bytes; the 131,072-byte residual queue matched the
+configured high-water bound. There were zero startup or post-start queue waits
+and empty episodes. Producer maximum wait was 0.1120 s; write maximum was
+0.1612 s across 319 waits, with 10.0317 s accumulated. STOPPED cleanup was
+verified with no receiver, listener, guard directory, or owned sink remaining.
+These metrics do not establish a cause, radio attribution, synchronization, or
+improvement from 1000 ms.
+
+The next useful measurement is a read-only, time-correlated collector for the
+exact owned PipeWire stream and the extracted Shairport 4.3.7 process: sample
+`pw-top`/graph error counters and native receiver statistics at the same
+relative timestamps, without storing PCM, raw logs, addresses, or credentials.
+This can separate observed AirPlay delivery from PipeWire/BlueZ graph errors,
+but cannot prove acoustic gaps or a radio root cause by itself.

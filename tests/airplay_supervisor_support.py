@@ -130,6 +130,7 @@ class ReceiverFactory:
         stdout_read, stdout_write = os.pipe()
         stderr_read, stderr_write = os.pipe()
         if self.chunks:
+
             def deliver_chunks() -> None:
                 """Deliver bounded PCM chunks with a paced synthetic pause."""
                 try:
@@ -143,6 +144,7 @@ class ReceiverFactory:
 
             threading.Thread(target=deliver_chunks, daemon=True).start()
         elif self.delay:
+
             def deliver() -> None:
                 """Deliver finite PCM after a bounded test delay."""
                 time.sleep(self.delay)
@@ -154,6 +156,7 @@ class ReceiverFactory:
             os.write(stdout_write, self.payload)
             os.close(stdout_write)
         if self.stderr_payload:
+
             def deliver_stderr() -> None:
                 """Write diagnostics in a separate bounded test producer."""
                 offset = 0
@@ -176,7 +179,7 @@ class ReceiverFactory:
         return self.process
 
 
-def _supervisor(tmp_path: Path, gate: bool = True):
+def _supervisor(tmp_path: Path, gate: bool = True, pcm_buffer_bytes: int = 64 * 1024):
     """Build a supervisor with deterministic fake route and processes."""
     factory = ReceiverFactory()
     bridge = FakeBridge()
@@ -190,5 +193,6 @@ def _supervisor(tmp_path: Path, gate: bool = True):
         lambda: bridge,
         lambda _: True,
         poll_interval=0.001,
+        pcm_buffer_bytes=pcm_buffer_bytes,
     )
     return supervisor, factory, bridge, target

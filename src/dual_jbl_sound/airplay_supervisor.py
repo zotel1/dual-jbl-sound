@@ -104,9 +104,16 @@ class AirPlayReceiverSupervisor:
         stop_timeout: float = 1.0,
         health_interval: float = 0.05,
         diagnostics: PcmStreamDiagnostics | None = None,
+        pcm_buffer_bytes: int = 64 * 1024,
     ) -> None:
         """Configure a gated, injectable foreground receiver supervisor."""
-        if not 0 < poll_interval <= 1 or not 0 < stop_timeout <= 10 or not 0 < health_interval <= 1:
+        if (
+            not 0 < poll_interval <= 1
+            or not 0 < stop_timeout <= 10
+            or not 0 < health_interval <= 1
+            or type(pcm_buffer_bytes) is not int
+            or not 16 * 1024 <= pcm_buffer_bytes <= 256 * 1024
+        ):
             raise ValueError("Supervisor polling and stop timeouts are out of bounds.")
         self._config = config
         self._containment = containment
@@ -119,6 +126,7 @@ class AirPlayReceiverSupervisor:
         self._stop_timeout = stop_timeout
         self._health_interval = health_interval
         self._diagnostics = diagnostics
+        self._pcm_buffer_bytes = pcm_buffer_bytes
         self._stderr_bytes_seen = 0
 
     def run(self, cancelled: Callable[[], bool] = lambda: False) -> None:
@@ -147,6 +155,7 @@ class AirPlayReceiverSupervisor:
                 )
                 prefetch = PcmPrefetchSource(
                     source,
+                    max_bytes=self._pcm_buffer_bytes,
                     join_timeout=self._stop_timeout,
                     health_check=lambda: self._check_health(target, None),
                     health_interval=self._health_interval,

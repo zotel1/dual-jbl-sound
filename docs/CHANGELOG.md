@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased — DJ-F03-012 diagnostic preparation
+
+### Changed
+
+- The unprivileged physical-diagnostics harness accepts an explicit 750 ms
+  stream-local latency setting; the default remains 300 ms and 500 ms remains
+  supported. This does not change product routing or global latency.
+
+### Evidence
+
+- The authorized 60-second mono AirPlay trial with the original combine route
+  completed and cleaned up safely, but Cristian perceived intermittent cuts and
+  the Sony output as subjectively more delayed. Aggregate counters showed no
+  post-start queue waits or empty episodes; this does not establish a cause,
+  synchronization, or an improvement at 750 ms.
+- The subsequent 750 ms comparison completed with the queue full at shutdown,
+  no post-start queue waits or empty episodes, and continued perceived cuts.
+  The next controlled setting is 1000 ms with an explicit 128 KiB diagnostic
+  buffer; neither setting establishes a root cause or synchronization.
+
 ## Unreleased — DJ-F03-003
 
 ### Added
@@ -353,3 +373,45 @@ hardware changes are involved.
 - Recorded the experimental stereo-loopback mono candidate as NO-GO for product
   promotion after physical comparison; the original combine-sink mono route
   remains the supported implementation.
+
+### Latest physical result
+
+- The authorized 1000 ms / 128 KiB run completed and cleaned up safely, but
+  intermittent cuts remained, perceived roughly every 7 and 3 seconds after
+  the first 7 seconds. Input/output were 10,780,672 / 10,649,600 bytes; the
+  131,072-byte residual queue matched the configured high-water bound. There
+  were no startup or post-start queue waits or empty episodes. Producer
+  maximum wait was 0.1120 s; write maximum was 0.1612 s across 319 waits and
+  10.0317 s accumulated. This does not establish a cause, radio attribution,
+  synchronization, or improvement from 1000 ms.
+
+## Unreleased — AirPlay backend investigation
+
+- Read-only source review of Shairport Sync 4.3.7 confirms that the stdout
+  backend provides PCM without timing feedback, while the PulseAudio backend
+  targets a named `pa.sink` but does not set `PA_STREAM_DONT_MOVE`; the Debian
+  build exposes no native PipeWire backend.
+- A private PipeWire/PipeWire-Pulse probe with two null sinks and a `pacat`
+  client carrying `node.dont-fallback`, `node.dont-reconnect`, and
+  `node.dont-move` preserved all three properties and the explicit
+  `target.object` in the observed PipeWire node. Removing the owned sink did
+  not show a move to another sink in the immediate snapshot. This is not a
+  Shairport run, timing result, or physical validation.
+- PulseAudio remains an isolated experiment candidate only; no production
+  backend switch is justified yet.
+
+### PulseAudio target-loss virtual probe
+
+- Repeated the probe with a private PipeWire 1.4.2, WirePlumber 0.5.8
+  `policy` session and private PipeWire-Pulse socket. Two null sinks were
+  created and a `pacat` stream was explicitly targeted to the owned sink.
+- The real PipeWire graph showed two active links from the Pulse stream to the
+  owned sink. The stream retained `target.object` plus
+  `node.dont-fallback=true`, `node.dont-reconnect=true`, and
+  `node.dont-move=true`. After unloading the owned sink, the stream and its
+  links disappeared within the bounded observation; no link to the alternate
+  sink was observed.
+- This validates property propagation and immediate target-loss behavior for
+  an equivalent Pulse client, not Shairport's own backend or long-term timing.
+  The isolated policy selected its own `auto_null` default, so default-sink
+  preservation was not accepted as a product conclusion.

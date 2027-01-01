@@ -165,7 +165,8 @@ def test_supervisor_allows_initial_pcm_after_a_bounded_pause(tmp_path: Path):
         lambda: bridge,
         lambda _: True,
         poll_interval=0.001,
-        stop_timeout=0.005,
+        # Leave scheduling margin for the fake's bounded EOF polling path.
+        stop_timeout=0.1,
     )
 
     supervisor.run()

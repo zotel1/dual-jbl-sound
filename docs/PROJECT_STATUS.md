@@ -734,11 +734,31 @@ only discovers/owns output sinks and does not yet model an ingress source,
 monitor identity, ingress loopback ownership, or fail-closed teardown.
 
 The proposed path is: owner-operated pairing without playback; read-only exact
-profile discovery; one-output ingress validation; mono dual-output validation;
-optional L/R validation; and target-loss/default/cleanup checks. A future
+BlueZ/PipeWire graph discovery; if the dynamic node appears only after playback,
+use a low-volume, explicitly consented source test; verify its exact profile,
+class, serial, ports, and links before any routing; then one-output ingress
+validation, mono dual-output validation, optional L/R validation, and
+target-loss/default/cleanup checks. A future
 adapter must connect only the exact Bluetooth monitor to the owned route
 virtual sink, verify source/target/link ownership, reject ambiguity and HFP,
 and never move another stream or use the default sink. Phone-to-host plus two
 host-to-headphone A2DP links is a three-link stress condition, not a
 synchronization guarantee. No implementation or physical acceptance claim is
 made yet.
+
+### F04-001 source-model correction
+
+The phone-input feasibility model is corrected: a remote A2DP source produces
+a dynamic PipeWire Bluetooth media stream, not an `Audio/Sink` monitor. In
+PipeWire 1.4.2 the default class is `Stream/Output/Audio`; `Audio/Source`
+requires explicit `bluez5.media-source-role=input`. WirePlumber may auto-link
+the source stream to the default sink, which is a fail-closed routing risk.
+
+The future read-only preflight must inspect the exact BlueZ device/profile,
+node class, serial, ports, and current links after pairing. If the node appears
+only after playback, use a low-volume test only with explicit owner consent and
+abort on wrong/default routing. No source-role policy change is part of F04-001.
+Primary references are the PipeWire 1.4.2 BlueZ sources:
+https://raw.githubusercontent.com/PipeWire/pipewire/1.4.2/spa/plugins/bluez5/bluez5-device.c
+and
+https://raw.githubusercontent.com/PipeWire/pipewire/1.4.2/spa/plugins/bluez5/media-source.c.

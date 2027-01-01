@@ -758,18 +758,21 @@ restart, system configuration, microphone, or audio test was performed.
 
 For an iPhone sending music to Debian, the Debian host must expose the local
 Bluetooth A2DP sink role. The expected PipeWire representation after the owner
-connects the phone is a decoded `Audio/Sink` node with `device.api=bluez5` and
-`api.bluez5.profile=a2dp-sink`; its monitor source is the candidate ingress.
-This is not a Bluetooth microphone and must not be confused with HFP/HSP or an
-`Audio/Source` capture profile. WirePlumber's local roles and the remote
-phone's role must be described separately in implementation and diagnostics.
+connects the phone is a dynamic Bluetooth A2DP source stream, not an
+`Audio/Sink` monitor. PipeWire 1.4.2 normally exposes it as
+`Stream/Output/Audio`; `Audio/Source` requires the explicit
+`bluez5.media-source-role=input` behavior. WirePlumber may automatically link
+it to the default sink. This is not a Bluetooth microphone and must not be
+confused with HFP/HSP. WirePlumber's local roles and the remote phone's role
+must be described separately in implementation and diagnostics.
 
 The current adapter discovers playback sinks and the route engine owns output
-sinks. It has no input-source model, no Bluetooth ingress ownership record, no
-source-monitor selector, and no lifecycle contract for an ingress loopback.
+sinks. It has no input-stream model, no Bluetooth ingress ownership record, no
+BlueZ dynamic-node selector, and no lifecycle contract for an ingress link.
 The existing route can remain the consumer: a future owned ingress adapter
-would connect the exact Bluetooth sink monitor to the route's owned virtual
-sink, after which existing mono/LR routing would feed the outputs. The ingress
+would select the exact dynamic Bluetooth source stream and connect it to the
+route's owned virtual sink, after which existing mono/LR routing would feed the
+outputs. The ingress
 must use runtime identities, exact observed endpoints, fixed targets, and
 bounded ownership state; it must not use the default sink, move another
 application stream, or capture a microphone.
@@ -781,8 +784,9 @@ application stream, or capture a microphone.
    stream ownership adopted.
 2. Cristian pairs/connects the iPhone manually as an A2DP source without
    starting playback. The application only observes the resulting exact
-   Bluetooth node/profile and rejects absent, ambiguous, HFP/HSP, or fallback
-   representations.
+   Bluetooth device/profile/node class and rejects absent, ambiguous, HFP/HSP,
+   default-routed, or fallback representations. If the node appears only after
+   playback begins, the owner must explicitly consent to a low-volume test.
 3. With one selected output, validate a short low-level source signal through
    an owned ingress and an exact route target. Confirm source/target/link
    ownership, default preservation, and clean stop.
@@ -801,9 +805,27 @@ stress case; it cannot be assumed synchronized or comparable to AirPlay.
 
 A future F04 implementation should introduce a read-only Bluetooth ingress
 adapter and an owned ingress lifecycle before CLI exposure. It should observe
-`pactl -f json list sinks`/PipeWire graph data, require exact A2DP metadata and
-an unambiguous monitor source, create one fixed-target ingress loopback to the
-owned route virtual sink, verify both endpoints and anti-fallback properties,
+read-only PipeWire graph data, require the exact BlueZ device/profile, node
+class, serial, ports, and links, create one fixed-target ingress connection to
+the owned route virtual sink, verify both endpoints and anti-fallback properties,
 and stop only its own module/stream. It should reject HFP/HSP and any missing
 or ambiguous monitor rather than selecting a default or moving user audio.
 This remains a proposal, not an implemented contract.
+
+### F04-001 source-model correction
+
+The phone-input model is a dynamic Bluetooth source stream, not a phone
+`Audio/Sink` monitor. PipeWire 1.4.2's BlueZ implementation creates the
+remote-A2DP source node as `Stream/Output/Audio` by default and can expose
+`Audio/Source` only with the explicit `bluez5.media-source-role=input` behavior;
+WirePlumber can auto-link that stream to the default sink. The exact source
+is the PipeWire/BlueZ device, profile, node class, serial, ports, and observed
+links, not a guessed monitor name.
+
+Primary source: PipeWire 1.4.2 `bluez5-device.c` lines 1015-1034 and
+`media-source.c` lines 928-935/1766-1767. Pairing remains owner-operated and
+read-only graph inspection must happen before routing. If the dynamic node
+appears only when playback begins, the owner must explicitly consent to a
+low-volume test; abort on default-sink routing, wrong links, ambiguity, or
+missing ownership. Do not enable source-role configuration or alter policy in
+this feasibility task.

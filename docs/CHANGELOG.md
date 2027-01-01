@@ -415,3 +415,44 @@ hardware changes are involved.
   an equivalent Pulse client, not Shairport's own backend or long-term timing.
   The isolated policy selected its own `auto_null` default, so default-sink
   preservation was not accepted as a product conclusion.
+
+## Unreleased — DJ-F04-001 Bluetooth source evidence
+
+- An owner-authorized read-only observation found a phone Bluetooth card in
+  `audio-gateway`, an active `Stream/Output/Audio` node with
+  `api.bluez5.profile=a2dp-source` and SBC, and two active links to the local
+  ALSA sink. Two remote headphone sinks remained `a2dp-sink` and suspended.
+- The owner moved only the observed phone sink-input to the Sony sink for a
+  bounded trial. The stream became RUNNING, then disappeared on its own; the
+  user heard interrupted music and the stream ended without changing the
+  default or leaving a route. This is transport evidence only, not a cause,
+  RF diagnosis, or three-device acceptance.
+- The next controlled comparison is phone-to-host-to-one-headphone with the
+  other headphone powered off, only after explicit authorization.
+
+## Unreleased — DJ-F04-001 dual-input harness
+
+- Prepared, but did not run, an owner-invoked temporary harness for the next
+  dual Bluetooth input control. It uses the existing mono combine route and
+  exact runtime source/output observations; it moves only the observed phone
+  sink-input and performs bounded owned cleanup.
+- The harness rejects unrelated playback, ambiguous or non-A2DP source nodes,
+  target/link changes, and non-running selected outputs. It never changes
+  pairing, profiles, volume, mute, default, services, or system configuration.
+- Physical dual-input acceptance remains pending; the harness is outside the
+  repository and does not store PCM, raw logs, or private identifiers.
+
+## Unreleased — DJ-F04-001 dual-input observation
+
+- Owner-authorized original-combine control ran for 60.3 seconds with one phone
+  A2DP source and two A2DP headphone sinks. Exact source identity, two owned
+  links, both RUNNING outputs, cleanup, source restoration, and default
+  preservation were verified. Both outputs were audible, but intermittent cuts
+  remained; continuity, synchronization, and root cause are unproven.
+- PipeWire 1.4.2 source/plugin inspection found transport-derived decoder
+  buffering, `clock.quantum-limit`, and silence padding for short decoded
+  buffers. No installed `bluez5.decode-buffer.latency` property was found.
+  No global tuning or BlueZ upgrade was made.
+- iOS/Android app routing was assessed as non-portable for arbitrary two-A2DP
+  output: iOS documents A2DP output and constrained multi-route modes, while
+  Android's combined routing is a privileged-app capability.

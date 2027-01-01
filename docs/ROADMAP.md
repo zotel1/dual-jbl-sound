@@ -112,3 +112,40 @@ dependencies to local operation.
 - Document PipeWire, WirePlumber, and BlueZ system dependencies.
 
 F10 is not implemented during the current F02 handoff.
+
+## F04 — Bluetooth audio input
+
+**Status:** F04-001 feasibility and staged validation plan prepared; no Bluetooth
+input implementation or device validation has started.
+
+The first candidate is classic Bluetooth A2DP input from a phone to the Debian
+host. In this direction the host must act as the local A2DP sink; the phone's remote A2DP source is expected to produce a dynamic PipeWire
+Bluetooth media node/stream, not a phone sink monitor. PipeWire 1.4.2's BlueZ
+implementation creates an A2DP source stream that is normally
+`Stream/Output/Audio`; it can become `Audio/Source` only when the explicit
+`bluez5.media-source-role=input` behavior is selected. WirePlumber may
+automatically link that stream to the default sink. This is distinct from a
+headset microphone or an HFP/HSP capture profile.
+
+Sequence: read-only profile/capability inspection; owner-operated phone pairing
+without playback; one-output ingress test; mono dual-output test; L/R test;
+loss/cleanup/default-preservation validation; then a decision on implementation.
+The product must not change pairable/discoverable state, trust, profiles,
+defaults, volume, or services automatically.
+
+Acceptance requires exact runtime ownership of the dynamic Bluetooth source
+stream and the created ingress stream/module, no fallback or default routing after target
+loss, clean stop, and explicit physical evidence. Three-Bluetooth-link
+operation (phone to host plus host to two A2DP outputs) must be treated as a
+separate stress condition and must not be presented as synchronized by design.
+
+F04-001 source note: PipeWire 1.4.2 BlueZ source code creates the dynamic A2DP
+source node/stream from a remote A2DP source; it is not a phone `Audio/Sink`
+monitor. See `bluez5-device.c` lines 1015-1034 and `media-source.c` lines
+928-935 and 1766-1767 at
+https://raw.githubusercontent.com/PipeWire/pipewire/1.4.2/spa/plugins/bluez5/bluez5-device.c
+and
+https://raw.githubusercontent.com/PipeWire/pipewire/1.4.2/spa/plugins/bluez5/media-source.c.
+The graph must be inspected read-only after pairing and, if necessary, after a
+consented low-volume playback start; abort if policy has linked it to the
+wrong/default sink.

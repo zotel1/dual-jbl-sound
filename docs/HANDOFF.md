@@ -746,3 +746,64 @@ this run does not qualify as a product default-preservation result. The next
 step is still a separate Shairport-PA experiment with exact stream identity and
 correlated PipeWire/Shairport counters; no production backend change is
 justified.
+
+## DJ-F04-001 Bluetooth input feasibility
+
+F04 is now the active next phase by owner decision; AirPlay remains paused and
+must not be deleted or treated as closed. This unit is feasibility and plan
+only. No Bluetooth pairing, discovery, profile change, playback, service
+restart, system configuration, microphone, or audio test was performed.
+
+### Direction and existing gaps
+
+For an iPhone sending music to Debian, the Debian host must expose the local
+Bluetooth A2DP sink role. The expected PipeWire representation after the owner
+connects the phone is a decoded `Audio/Sink` node with `device.api=bluez5` and
+`api.bluez5.profile=a2dp-sink`; its monitor source is the candidate ingress.
+This is not a Bluetooth microphone and must not be confused with HFP/HSP or an
+`Audio/Source` capture profile. WirePlumber's local roles and the remote
+phone's role must be described separately in implementation and diagnostics.
+
+The current adapter discovers playback sinks and the route engine owns output
+sinks. It has no input-source model, no Bluetooth ingress ownership record, no
+source-monitor selector, and no lifecycle contract for an ingress loopback.
+The existing route can remain the consumer: a future owned ingress adapter
+would connect the exact Bluetooth sink monitor to the route's owned virtual
+sink, after which existing mono/LR routing would feed the outputs. The ingress
+must use runtime identities, exact observed endpoints, fixed targets, and
+bounded ownership state; it must not use the default sink, move another
+application stream, or capture a microphone.
+
+### Proposed staged manual validation
+
+1. Read-only preflight: controller powered, pairable/discoverable state
+   unchanged, default sink recorded, no active product route, and no unrelated
+   stream ownership adopted.
+2. Cristian pairs/connects the iPhone manually as an A2DP source without
+   starting playback. The application only observes the resulting exact
+   Bluetooth node/profile and rejects absent, ambiguous, HFP/HSP, or fallback
+   representations.
+3. With one selected output, validate a short low-level source signal through
+   an owned ingress and an exact route target. Confirm source/target/link
+   ownership, default preservation, and clean stop.
+4. Repeat with the existing mono route to both outputs, then L/R only if the
+   ingress remains stereo and the route contract is unchanged. Finally remove
+   the phone connection or destination and verify fail-closed teardown without
+   redirection.
+
+No stage should change pairability, discoverability, trust, BlueZ profiles,
+volume, mute, default sink, or services automatically. The user performs any
+pairing or OS-level connection step. A phone-to-host A2DP link plus two
+host-to-headphone A2DP links creates three radio/codec paths and is a distinct
+stress case; it cannot be assumed synchronized or comparable to AirPlay.
+
+### Next implementation boundary
+
+A future F04 implementation should introduce a read-only Bluetooth ingress
+adapter and an owned ingress lifecycle before CLI exposure. It should observe
+`pactl -f json list sinks`/PipeWire graph data, require exact A2DP metadata and
+an unambiguous monitor source, create one fixed-target ingress loopback to the
+owned route virtual sink, verify both endpoints and anti-fallback properties,
+and stop only its own module/stream. It should reject HFP/HSP and any missing
+or ambiguous monitor rather than selecting a default or moving user audio.
+This remains a proposal, not an implemented contract.

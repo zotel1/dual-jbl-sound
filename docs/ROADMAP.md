@@ -112,3 +112,27 @@ dependencies to local operation.
 - Document PipeWire, WirePlumber, and BlueZ system dependencies.
 
 F10 is not implemented during the current F02 handoff.
+
+## F04 — Bluetooth audio input
+
+**Status:** F04-001 feasibility and staged validation plan prepared; no Bluetooth
+input implementation or device validation has started.
+
+The first candidate is classic Bluetooth A2DP input from a phone to the Debian
+host. In this direction the host must act as the local A2DP sink; the connected
+phone's decoded audio is expected to appear as a PipeWire `Audio/Sink` node with
+`device.api=bluez5` and `api.bluez5.profile=a2dp-sink`. Its monitor source can
+then be connected to an owned application route. This is distinct from using a
+headset microphone or an HFP/HSP capture profile.
+
+Sequence: read-only profile/capability inspection; owner-operated phone pairing
+without playback; one-output ingress test; mono dual-output test; L/R test;
+loss/cleanup/default-preservation validation; then a decision on implementation.
+The product must not change pairable/discoverable state, trust, profiles,
+defaults, volume, or services automatically.
+
+Acceptance requires exact runtime ownership of the Bluetooth sink monitor and
+the created ingress stream/module, no fallback or default routing after target
+loss, clean stop, and explicit physical evidence. Three-Bluetooth-link
+operation (phone to host plus host to two A2DP outputs) must be treated as a
+separate stress condition and must not be presented as synchronized by design.

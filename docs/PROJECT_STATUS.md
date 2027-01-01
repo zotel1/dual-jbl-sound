@@ -716,3 +716,29 @@ Shairport's backend, long-term timing, or acoustic synchronization. The policy
 selected `auto_null` during teardown, so default preservation was not accepted
 as a product result. PulseAudio remains experimental and is not a production
 replacement for stdout.
+
+## DJ-F04-001 Bluetooth input feasibility
+
+F04 is the active next phase by owner decision; AirPlay remains paused. This
+entry records a feasibility plan only. On the current Debian host, the
+read-only preconditions reported by Dot are BlueZ 5.84, PipeWire 1.4.2,
+WirePlumber 0.5.8, a powered controller, Bluetooth Audio Source UUID 110a and
+Audio Sink UUID 110b, pairable/discoverable disabled, and no current A2DP
+outputs. No state was changed and no device was connected for this task.
+
+The expected phone-to-host direction is local Debian A2DP sink plus a decoded
+PipeWire `Audio/Sink` node carrying `device.api=bluez5` and
+`api.bluez5.profile=a2dp-sink`; the node monitor is the possible application
+input. HFP/HSP microphone capture is out of scope. The current product code
+only discovers/owns output sinks and does not yet model an ingress source,
+monitor identity, ingress loopback ownership, or fail-closed teardown.
+
+The proposed path is: owner-operated pairing without playback; read-only exact
+profile discovery; one-output ingress validation; mono dual-output validation;
+optional L/R validation; and target-loss/default/cleanup checks. A future
+adapter must connect only the exact Bluetooth monitor to the owned route
+virtual sink, verify source/target/link ownership, reject ambiguity and HFP,
+and never move another stream or use the default sink. Phone-to-host plus two
+host-to-headphone A2DP links is a three-link stress condition, not a
+synchronization guarantee. No implementation or physical acceptance claim is
+made yet.

@@ -672,3 +672,77 @@ Decision: keep `module-combine-sink` as the only product mono implementation;
 do not expose, default, merge, or physically retest the experimental topology
 without a new explicit decision. No MACs, IPs, ephemeral IDs, raw logs, or
 recordings are included.
+
+### DJ-F03-012 latest physical diagnostic
+
+The authorized 1000 ms / 128 KiB AirPlay run completed with cleanup and the
+original default preserved, but intermittent cuts remained, perceived roughly
+every 7 and 3 seconds after the first 7 seconds. It transferred 10,780,672
+input and 10,649,600 output bytes; the 131,072-byte residual queue matched the
+configured high-water bound. There were zero startup or post-start queue waits
+and empty episodes. Producer maximum wait was 0.1120 s; write maximum was
+0.1612 s across 319 waits, with 10.0317 s accumulated. STOPPED cleanup was
+verified with no receiver, listener, guard directory, or owned sink remaining.
+These metrics do not establish a cause, radio attribution, synchronization, or
+improvement from 1000 ms.
+
+The next useful measurement is a read-only, time-correlated collector for the
+exact owned PipeWire stream and the extracted Shairport 4.3.7 process: sample
+`pw-top`/graph error counters and native receiver statistics at the same
+relative timestamps, without storing PCM, raw logs, addresses, or credentials.
+This can separate observed AirPlay delivery from PipeWire/BlueZ graph errors,
+but cannot prove acoustic gaps or a radio root cause by itself.
+
+### AirPlay backend investigation
+
+The extracted official Shairport Sync 4.3.7 source and Debian binary were
+reviewed without starting a receiver. The upstream README describes ALSA and
+sndio as the full-timing paths, PulseAudio as usable with less accurate timing,
+and stdout/pipe as partial synchronization because downstream processing is
+outside Shairport's control. The stdout backend writes raw S16 stereo samples
+and exposes no delay/statistics callback. The PulseAudio backend hardcodes
+44.1 kHz S16 stereo, requests a 100 ms Pulse buffer, supports `pa.server`,
+`pa.application_name`, and `pa.sink` (documented as untested), but its
+`pa_stream_connect_playback` flags do not include `PA_STREAM_DONT_MOVE` and it
+does not establish product ownership or fail-closed fallback semantics. The
+Debian binary exposes `pa` and `stdout` but no native PipeWire backend.
+
+A private PipeWire/PipeWire-Pulse socket was tested with two null sinks and a
+`pacat` client as an equivalent Pulse stream. The observed node retained
+`target.object` for the owned sink and the requested `node.dont-fallback`,
+`node.dont-reconnect`, and `node.dont-move` properties. Removing the owned sink
+did not show an immediate move to the other sink in the next graph snapshot.
+This probe used no Shairport, network, mDNS, hardware, Bluetooth, microphone,
+or host audio. It did not prove long-term stream behavior, timing, cleanup, or
+acoustic synchronization; the private WirePlumber policy process was not used
+in this quick probe, so policy-dependent behavior remains open.
+
+Decision: retain stdout as the safer current path for exact owned `pw-play`
+routing. Treat PulseAudio as a separate, opt-in experiment only after a
+collector correlates the exact stream target/state and PipeWire graph counters
+under target loss. Do not switch production backends based on this probe.
+
+### PulseAudio target-loss virtual probe with WirePlumber policy
+
+The earlier quick probe was repeated with a private PipeWire 1.4.2,
+WirePlumber 0.5.8 `policy` session, private D-Bus, private runtime/config/state
+directories, and a private PipeWire-Pulse socket. No ALSA, BlueZ, physical
+hardware, network, mDNS, or host audio session was used. Two null sinks were
+created; an ordinary `pacat` client was explicitly targeted to the owned sink
+and a second sink existed as an alternate.
+
+The real graph showed two active links from the Pulse stream to the owned sink.
+The observed stream retained `target.object` for that sink and
+`node.dont-fallback=true`, `node.dont-reconnect=true`, and `node.dont-move=true`.
+After unloading the owned sink, the stream and links disappeared within a
+bounded one-second observation; no link to the alternate sink was observed.
+This is stronger than a property-only snapshot and demonstrates the expected
+fail-closed behavior for an equivalent Pulse client in this isolated policy
+session. It is not Shairport's own PA backend, does not establish long-term
+behavior or timing, and does not prove acoustic synchronization.
+
+The isolated policy selected its own `auto_null` default during teardown, so
+this run does not qualify as a product default-preservation result. The next
+step is still a separate Shairport-PA experiment with exact stream identity and
+correlated PipeWire/Shairport counters; no production backend change is
+justified.

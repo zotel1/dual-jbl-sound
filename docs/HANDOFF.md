@@ -721,3 +721,28 @@ Decision: retain stdout as the safer current path for exact owned `pw-play`
 routing. Treat PulseAudio as a separate, opt-in experiment only after a
 collector correlates the exact stream target/state and PipeWire graph counters
 under target loss. Do not switch production backends based on this probe.
+
+### PulseAudio target-loss virtual probe with WirePlumber policy
+
+The earlier quick probe was repeated with a private PipeWire 1.4.2,
+WirePlumber 0.5.8 `policy` session, private D-Bus, private runtime/config/state
+directories, and a private PipeWire-Pulse socket. No ALSA, BlueZ, physical
+hardware, network, mDNS, or host audio session was used. Two null sinks were
+created; an ordinary `pacat` client was explicitly targeted to the owned sink
+and a second sink existed as an alternate.
+
+The real graph showed two active links from the Pulse stream to the owned sink.
+The observed stream retained `target.object` for that sink and
+`node.dont-fallback=true`, `node.dont-reconnect=true`, and `node.dont-move=true`.
+After unloading the owned sink, the stream and links disappeared within a
+bounded one-second observation; no link to the alternate sink was observed.
+This is stronger than a property-only snapshot and demonstrates the expected
+fail-closed behavior for an equivalent Pulse client in this isolated policy
+session. It is not Shairport's own PA backend, does not establish long-term
+behavior or timing, and does not prove acoustic synchronization.
+
+The isolated policy selected its own `auto_null` default during teardown, so
+this run does not qualify as a product default-preservation result. The next
+step is still a separate Shairport-PA experiment with exact stream identity and
+correlated PipeWire/Shairport counters; no production backend change is
+justified.

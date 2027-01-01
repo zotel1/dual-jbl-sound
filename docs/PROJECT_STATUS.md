@@ -701,3 +701,18 @@ show an immediate move to the other sink. This was not a Shairport or physical
 test and did not prove long-term loss handling, timing, cleanup, or acoustic
 synchronization. PulseAudio is therefore an isolated experiment candidate,
 not a production backend replacement.
+
+### PulseAudio target-loss virtual probe with WirePlumber policy
+
+A repeatable private probe used PipeWire 1.4.2, WirePlumber 0.5.8 `policy`,
+private D-Bus/runtime/config/state, two null sinks, and an explicit `pacat`
+target. The real graph showed two active stream links to the owned sink and
+preserved `target.object` plus `node.dont-fallback`, `node.dont-reconnect`, and
+`node.dont-move` properties. Removing the owned sink made the stream and links
+disappear within one second; no link to the alternate sink was observed.
+
+This validates an equivalent Pulse client in an isolated policy graph, not
+Shairport's backend, long-term timing, or acoustic synchronization. The policy
+selected `auto_null` during teardown, so default preservation was not accepted
+as a product result. PulseAudio remains experimental and is not a production
+replacement for stdout.

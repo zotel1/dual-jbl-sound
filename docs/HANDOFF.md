@@ -856,3 +856,27 @@ the second headphone powered off, using only read-only aggregate snapshots from
 `pactl -f json`, `pw-dump`, `pw-top`, `wpctl`/WirePlumber metadata, and
 Bluetooth card/transport state. Do not capture music, raw logs, private IDs, or
 change defaults/configuration.
+
+### Owner-invoked dual-input harness
+
+A temporary unprivileged harness is prepared outside the repository at
+`/tmp/djs-bt-dual.o66Y8Y/harness.py` (SHA-256
+`9483b1332e0fef1fd4043e75223a6571c05cebba21c21015038b0c61f1377a36`). It is
+syntax-checked but has not been run. The owner supplies the two exact output
+display names after confirming the phone and both A2DP headphones are
+connected. The harness rejects unrelated playback, starts the existing mono
+combine route, moves only the observed phone sink-input to the route's owned
+virtual sink, and monitors the exact dynamic A2DP source identity, target,
+links, and both selected output states for at most 60 seconds. It restores the
+source only when the same identity still targets the owned sink, then invokes
+exact owned-route cleanup and checks the default sink. It makes no pairing,
+profile, volume, mute, default, service, or configuration changes and stores no
+PCM, raw logs, MACs, or other private identifiers.
+
+Manual invocation, only after owner preflight:
+
+`/usr/bin/python3 -I -B /tmp/djs-bt-dual.o66Y8Y/harness.py --left "<exact output A>" --right "<exact output B>" --seconds 60`
+
+This is a diagnostic control, not a product ingress implementation or physical
+acceptance claim. If the source disappears or ownership changes, it aborts
+without adopting another stream.

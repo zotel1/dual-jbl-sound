@@ -724,14 +724,16 @@ entry records a feasibility plan only. On the current Debian host, the
 read-only preconditions reported by Dot are BlueZ 5.84, PipeWire 1.4.2,
 WirePlumber 0.5.8, a powered controller, Bluetooth Audio Source UUID 110a and
 Audio Sink UUID 110b, pairable/discoverable disabled, and no current A2DP
-outputs. No state was changed and no device was connected for this task.
+outputs at the initial feasibility inspection. Later owner-authorized
+observations are recorded below; this task does not change Bluetooth state.
 
-The expected phone-to-host direction is local Debian A2DP sink plus a decoded
-PipeWire `Audio/Sink` node carrying `device.api=bluez5` and
-`api.bluez5.profile=a2dp-sink`; the node monitor is the possible application
-input. HFP/HSP microphone capture is out of scope. The current product code
-only discovers/owns output sinks and does not yet model an ingress source,
-monitor identity, ingress loopback ownership, or fail-closed teardown.
+The expected phone-to-host direction is the Debian A2DP sink role plus a
+dynamic PipeWire source stream. PipeWire 1.4.2 normally exposes the remote
+A2DP source as `Stream/Output/Audio` with
+`api.bluez5.profile=a2dp-source`; it is not a phone `Audio/Sink` monitor.
+HFP/HSP microphone capture is out of scope. The current product code only
+discovers/owns output sinks and does not yet model ingress source ownership or
+fail-closed teardown.
 
 The proposed path is: owner-operated pairing without playback; read-only exact
 BlueZ/PipeWire graph discovery; if the dynamic node appears only after playback,
@@ -785,3 +787,24 @@ phone-to-host-to-one-headphone path. Correlate read-only BlueZ card/transport
 state, PipeWire node/link/xrun counters, codec state, and WirePlumber target or
 stream-restore metadata with relative timestamps. Do not capture PCM, raw logs,
 private IDs, or alter defaults/configuration.
+
+### Owner-invoked dual-input harness
+
+A temporary, unprivileged harness was prepared outside the repository at
+`/tmp/djs-bt-dual.o66Y8Y/harness.py` (SHA-256
+`9483b1332e0fef1fd4043e75223a6571c05cebba21c21015038b0c61f1377a36`). It is
+not production code and has not been run. After the owner confirms the phone
+and both A2DP headphones are connected, it requires exact display names,
+records the default sink, rejects unrelated playback, starts the existing
+mono combine route, and moves only the one observed phone sink-input to that
+owned virtual sink. It checks the exact source node/profile/serial, target,
+links, both selected sink states, and bounded cleanup. Restoration is attempted
+only if the same source identity still targets the owned sink; route cleanup
+uses `stop_owned` and verifies the default is unchanged. It does not pair,
+discover, change profiles, alter volume/mute/default, or store audio/private
+identifiers. The manual command is:
+
+`/usr/bin/python3 -I -B /tmp/djs-bt-dual.o66Y8Y/harness.py --left "<exact output A>" --right "<exact output B>" --seconds 60`
+
+No physical dual-input acceptance is claimed until that owner-invoked run is
+completed and independently reviewed.

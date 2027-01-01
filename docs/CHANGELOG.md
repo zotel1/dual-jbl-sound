@@ -429,3 +429,15 @@ hardware changes are involved.
   RF diagnosis, or three-device acceptance.
 - The next controlled comparison is phone-to-host-to-one-headphone with the
   other headphone powered off, only after explicit authorization.
+
+## Unreleased — DJ-F04-001 dual-input harness
+
+- Prepared, but did not run, an owner-invoked temporary harness for the next
+  dual Bluetooth input control. It uses the existing mono combine route and
+  exact runtime source/output observations; it moves only the observed phone
+  sink-input and performs bounded owned cleanup.
+- The harness rejects unrelated playback, ambiguous or non-A2DP source nodes,
+  target/link changes, and non-running selected outputs. It never changes
+  pairing, profiles, volume, mute, default, services, or system configuration.
+- Physical dual-input acceptance remains pending; the harness is outside the
+  repository and does not store PCM, raw logs, or private identifiers.

@@ -15,6 +15,10 @@
   the Sony output as subjectively more delayed. Aggregate counters showed no
   post-start queue waits or empty episodes; this does not establish a cause,
   synchronization, or an improvement at 750 ms.
+- The subsequent 750 ms comparison completed with the queue full at shutdown,
+  no post-start queue waits or empty episodes, and continued perceived cuts.
+  The next controlled setting is 1000 ms with an explicit 128 KiB diagnostic
+  buffer; neither setting establishes a root cause or synchronization.
 
 ## Unreleased — DJ-F03-003
 

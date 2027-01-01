@@ -180,6 +180,12 @@ def test_dry_run_accepts_750_ms_latency(capsys):
     assert "latency=750ms" in capsys.readouterr().out
 
 
+def test_dry_run_accepts_1000_ms_latency(capsys):
+    """Accept the explicitly requested 1000 ms diagnostic setting."""
+    assert main(["--left", "A", "--right", "B", "--latency-ms", "1000", "--dry-run"]) == 0
+    assert "latency=1000ms" in capsys.readouterr().out
+
+
 def test_dry_run_rejects_invalid_duration_before_any_device_access():
     """Reject invalid dry-run parameters through the CLI parser."""
     with pytest.raises(SystemExit) as error:

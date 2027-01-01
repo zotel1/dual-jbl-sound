@@ -34,6 +34,19 @@ def test_supervisor_streams_after_initial_pcm_and_cleans_private_config(tmp_path
     assert (tmp_path / "airplay").stat().st_mode & 0o777 == 0o700
 
 
+def test_supervisor_accepts_explicit_128_kib_pcm_buffer(tmp_path: Path):
+    """Keep the diagnostic buffer explicit and bounded at 128 KiB."""
+    supervisor, _, _, _ = _supervisor(tmp_path, pcm_buffer_bytes=128 * 1024)
+
+    assert supervisor._pcm_buffer_bytes == 128 * 1024
+
+
+def test_supervisor_rejects_pcm_buffer_outside_safe_bounds(tmp_path: Path):
+    """Reject a diagnostic buffer that could become unbounded or too small."""
+    with pytest.raises(ValueError):
+        _supervisor(tmp_path, pcm_buffer_bytes=8 * 1024)
+
+
 def test_supervisor_gate_blocks_all_side_effects(tmp_path: Path):
     """Refuse launch before config or receiver creation without verified containment."""
     supervisor, factory, bridge, _ = _supervisor(tmp_path, gate=False)

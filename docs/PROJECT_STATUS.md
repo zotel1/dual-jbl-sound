@@ -683,3 +683,21 @@ Next diagnostic proposal: correlate read-only `pw-top`/graph error counters for
 the exact owned stream with native Shairport 4.3.7 statistics using relative
 timestamps, without storing PCM, raw logs, addresses, or credentials. This is
 an observability plan, not a claim that the source of the cuts is known.
+
+### AirPlay backend investigation
+
+Shairport Sync 4.3.7 source and the extracted Debian binary were reviewed
+without starting a receiver. The stdout backend has no timing/statistics
+callback; the PulseAudio backend supports a named `pa.sink`, but uses no
+`PA_STREAM_DONT_MOVE` flag and does not provide product-level ownership or
+fail-closed fallback guarantees. The Debian build has no native PipeWire
+backend. Upstream documents stdout/pipe as partial synchronization and
+PulseAudio as less accurate than ALSA/sndio for timing.
+
+A private PipeWire/PipeWire-Pulse probe with two null sinks and a `pacat`
+client preserved explicit `target.object` and the requested no-fallback,
+no-reconnect, and no-move node properties. Removing the owned sink did not
+show an immediate move to the other sink. This was not a Shairport or physical
+test and did not prove long-term loss handling, timing, cleanup, or acoustic
+synchronization. PulseAudio is therefore an isolated experiment candidate,
+not a production backend replacement.

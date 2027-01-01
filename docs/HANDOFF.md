@@ -692,3 +692,32 @@ exact owned PipeWire stream and the extracted Shairport 4.3.7 process: sample
 relative timestamps, without storing PCM, raw logs, addresses, or credentials.
 This can separate observed AirPlay delivery from PipeWire/BlueZ graph errors,
 but cannot prove acoustic gaps or a radio root cause by itself.
+
+### AirPlay backend investigation
+
+The extracted official Shairport Sync 4.3.7 source and Debian binary were
+reviewed without starting a receiver. The upstream README describes ALSA and
+sndio as the full-timing paths, PulseAudio as usable with less accurate timing,
+and stdout/pipe as partial synchronization because downstream processing is
+outside Shairport's control. The stdout backend writes raw S16 stereo samples
+and exposes no delay/statistics callback. The PulseAudio backend hardcodes
+44.1 kHz S16 stereo, requests a 100 ms Pulse buffer, supports `pa.server`,
+`pa.application_name`, and `pa.sink` (documented as untested), but its
+`pa_stream_connect_playback` flags do not include `PA_STREAM_DONT_MOVE` and it
+does not establish product ownership or fail-closed fallback semantics. The
+Debian binary exposes `pa` and `stdout` but no native PipeWire backend.
+
+A private PipeWire/PipeWire-Pulse socket was tested with two null sinks and a
+`pacat` client as an equivalent Pulse stream. The observed node retained
+`target.object` for the owned sink and the requested `node.dont-fallback`,
+`node.dont-reconnect`, and `node.dont-move` properties. Removing the owned sink
+did not show an immediate move to the other sink in the next graph snapshot.
+This probe used no Shairport, network, mDNS, hardware, Bluetooth, microphone,
+or host audio. It did not prove long-term stream behavior, timing, cleanup, or
+acoustic synchronization; the private WirePlumber policy process was not used
+in this quick probe, so policy-dependent behavior remains open.
+
+Decision: retain stdout as the safer current path for exact owned `pw-play`
+routing. Treat PulseAudio as a separate, opt-in experiment only after a
+collector correlates the exact stream target/state and PipeWire graph counters
+under target loss. Do not switch production backends based on this probe.

@@ -384,3 +384,18 @@ hardware changes are involved.
   maximum wait was 0.1120 s; write maximum was 0.1612 s across 319 waits and
   10.0317 s accumulated. This does not establish a cause, radio attribution,
   synchronization, or improvement from 1000 ms.
+
+## Unreleased — AirPlay backend investigation
+
+- Read-only source review of Shairport Sync 4.3.7 confirms that the stdout
+  backend provides PCM without timing feedback, while the PulseAudio backend
+  targets a named `pa.sink` but does not set `PA_STREAM_DONT_MOVE`; the Debian
+  build exposes no native PipeWire backend.
+- A private PipeWire/PipeWire-Pulse probe with two null sinks and a `pacat`
+  client carrying `node.dont-fallback`, `node.dont-reconnect`, and
+  `node.dont-move` preserved all three properties and the explicit
+  `target.object` in the observed PipeWire node. Removing the owned sink did
+  not show a move to another sink in the immediate snapshot. This is not a
+  Shairport run, timing result, or physical validation.
+- PulseAudio remains an isolated experiment candidate only; no production
+  backend switch is justified yet.

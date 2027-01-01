@@ -880,3 +880,43 @@ Manual invocation, only after owner preflight:
 This is a diagnostic control, not a product ingress implementation or physical
 acceptance claim. If the source disappears or ownership changes, it aborts
 without adopting another stream.
+
+### F04-001 dual-input observation and software viability notes
+
+The owner-authorized manual control was completed with the original mono
+combine route. For 60.3 seconds, the exact phone A2DP source identity and
+serial remained observed, two links led to the owned mono sink, both A2DP
+outputs were RUNNING, and all three Bluetooth devices were connected. Cleanup
+returned the original source target, stopped the route, preserved the default,
+and left no owned resources. The owner heard both outputs, with intermittent
+cuts; this is a successful transport/routing observation, not proof of
+continuous playback, acoustic synchronization, or root cause. BlueZ 5.84 is
+retained by owner decision; no upgrade is proposed.
+
+PipeWire 1.4.2 source inspection supports treating the cuts as a buffering or
+transport question, not automatically as a routing failure. `media-source.c`
+computes a decoder-buffer target from transport timing and `clock.quantum-limit`
+and pads a graph buffer with silence when decoded data is short. The installed
+`libspa-bluez5.so` exposes `clock.quantum-limit` and
+`bluez5.media-source-role`, but no `bluez5.decode-buffer.latency` string was
+found; do not apply a property from another PipeWire version. This mechanism
+can mask missing packets as silence and cannot recover packets already lost.
+The existing `module-combine-sink` source exposes `latency_compensate`, but
+that concerns sink timing and is not evidence of Bluetooth packet recovery.
+
+No global or permanent tuning was made. A future experiment may vary only a
+private session's quantum/buffering setting, with before/after counters for
+source disappearance, PipeWire errors/xruns, transport state and output
+continuity. It must distinguish jitter mitigation from packet loss and stop if
+the exact source or route changes.
+
+Mobile-app feasibility is not a substitute for the Debian ingress path. Apple's
+documented `AVAudioSession` multi-route category supports distinct streams to
+multiple outputs, while its `dualRoute` mode lists HFP/input-output capable
+secondary routes rather than arbitrary two A2DP outputs; A2DP is documented as
+stereo output-only. Android's AOSP combined-audio-routing API is exposed to
+privileged apps. Therefore neither platform provides a general, unprivileged
+portable two-A2DP application contract for this product:
+<https://developer.apple.com/documentation/avfaudio/avaudiosession/multiroute>
+<https://developer.apple.com/documentation/avfaudio/avaudiosession/mode-swift.struct/dualroute>
+<https://source.android.com/docs/core/audio/combined-audio-routing>.

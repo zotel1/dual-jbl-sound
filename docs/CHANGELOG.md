@@ -441,3 +441,18 @@ hardware changes are involved.
   pairing, profiles, volume, mute, default, services, or system configuration.
 - Physical dual-input acceptance remains pending; the harness is outside the
   repository and does not store PCM, raw logs, or private identifiers.
+
+## Unreleased — DJ-F04-001 dual-input observation
+
+- Owner-authorized original-combine control ran for 60.3 seconds with one phone
+  A2DP source and two A2DP headphone sinks. Exact source identity, two owned
+  links, both RUNNING outputs, cleanup, source restoration, and default
+  preservation were verified. Both outputs were audible, but intermittent cuts
+  remained; continuity, synchronization, and root cause are unproven.
+- PipeWire 1.4.2 source/plugin inspection found transport-derived decoder
+  buffering, `clock.quantum-limit`, and silence padding for short decoded
+  buffers. No installed `bluez5.decode-buffer.latency` property was found.
+  No global tuning or BlueZ upgrade was made.
+- iOS/Android app routing was assessed as non-portable for arbitrary two-A2DP
+  output: iOS documents A2DP output and constrained multi-route modes, while
+  Android's combined routing is a privileged-app capability.

@@ -808,3 +808,35 @@ identifiers. The manual command is:
 
 No physical dual-input acceptance is claimed until that owner-invoked run is
 completed and independently reviewed.
+
+## F04-001 owner-authorized dual-input result
+
+The original mono combine route was exercised manually for 60.3 seconds with
+the phone A2DP source and both headphone sinks. The exact source identity and
+serial stayed present, two source-to-owned-sink links were observed, both A2DP
+outputs were RUNNING, and all three Bluetooth devices were connected. Cleanup
+restored the source's original sink, stopped the route, preserved the default,
+and removed owned resources. Both outputs were audible to the owner, but
+intermittent cuts remained. This does not establish continuous playback,
+acoustic synchronization, or a cause. BlueZ 5.84 remains unchanged by owner
+decision.
+
+### Buffering investigation boundary
+
+PipeWire 1.4.2 `media-source.c` derives a decoder-buffer target from transport
+timing and `clock.quantum-limit`; when decoded data is shorter than a graph
+buffer, it pads the remainder with silence. The installed BlueZ SPA plugin
+contains `clock.quantum-limit` and `bluez5.media-source-role`, but no
+`bluez5.decode-buffer.latency` property was found in its strings. Do not use
+newer-version properties without version evidence. Buffer tuning could reduce
+jitter exposure, but cannot recover packets already lost and must not be
+presented as a synchronization fix. No system or persistent tuning was made.
+
+### Mobile-app feasibility
+
+Official iOS documentation describes multi-route and A2DP output, but its
+`dualRoute` mode is for input/output-capable secondary routes rather than a
+general pair of A2DP outputs. Android documents simultaneous multi-device
+routing as a privileged-app capability. The product therefore keeps the
+Debian Bluetooth-ingress path as the practical F04 direction; mobile APIs do
+not provide a universal unprivileged replacement.

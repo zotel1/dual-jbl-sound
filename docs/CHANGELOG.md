@@ -415,3 +415,17 @@ hardware changes are involved.
   an equivalent Pulse client, not Shairport's own backend or long-term timing.
   The isolated policy selected its own `auto_null` default, so default-sink
   preservation was not accepted as a product conclusion.
+
+## Unreleased — DJ-F04-001 Bluetooth source evidence
+
+- An owner-authorized read-only observation found a phone Bluetooth card in
+  `audio-gateway`, an active `Stream/Output/Audio` node with
+  `api.bluez5.profile=a2dp-source` and SBC, and two active links to the local
+  ALSA sink. Two remote headphone sinks remained `a2dp-sink` and suspended.
+- The owner moved only the observed phone sink-input to the Sony sink for a
+  bounded trial. The stream became RUNNING, then disappeared on its own; the
+  user heard interrupted music and the stream ended without changing the
+  default or leaving a route. This is transport evidence only, not a cause,
+  RF diagnosis, or three-device acceptance.
+- The next controlled comparison is phone-to-host-to-one-headphone with the
+  other headphone powered off, only after explicit authorization.

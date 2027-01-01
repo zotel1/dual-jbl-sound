@@ -762,3 +762,26 @@ Primary references are the PipeWire 1.4.2 BlueZ sources:
 https://raw.githubusercontent.com/PipeWire/pipewire/1.4.2/spa/plugins/bluez5/bluez5-device.c
 and
 https://raw.githubusercontent.com/PipeWire/pipewire/1.4.2/spa/plugins/bluez5/media-source.c.
+
+## DJ-F04-001 real Bluetooth source observation
+
+Cristian paired the phone manually. A read-only observation found three
+connected Bluetooth devices, two remote headphone sinks with `a2dp-sink`
+profiles in SUSPENDED state, and a phone `audio-gateway` card. The phone's
+active node was `Stream/Output/Audio` with `api.bluez5.profile=a2dp-source` and
+SBC; two active links led to the internal ALSA sink. The owner confirmed phone
+music was audible on Debian, and the dynamic source disappeared when playback
+paused.
+
+After explicit authorization, only the observed phone sink-input was moved to
+the Sony sink for 30 seconds. It reached RUNNING, then the source stream
+vanished on its own; playback was interrupted and ended. The connected devices
+remained connected, default and volume were unchanged, and no active route or
+stream remained. This is transport evidence only: it does not establish RF,
+codec, WirePlumber, PipeWire, or triple-stream causality/compatibility.
+
+Next control proposal: power off the second headphone and measure only the
+phone-to-host-to-one-headphone path. Correlate read-only BlueZ card/transport
+state, PipeWire node/link/xrun counters, codec state, and WirePlumber target or
+stream-restore metadata with relative timestamps. Do not capture PCM, raw logs,
+private IDs, or alter defaults/configuration.

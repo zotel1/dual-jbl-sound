@@ -829,3 +829,30 @@ appears only when playback begins, the owner must explicitly consent to a
 low-volume test; abort on default-sink routing, wrong links, ambiguity, or
 missing ownership. Do not enable source-role configuration or alter policy in
 this feasibility task.
+
+### DJ-F04-001 real Bluetooth source observation
+
+Cristian paired the phone manually and observed three connected Bluetooth
+devices. Two remote headphone cards were present as `a2dp-sink` and suspended;
+the phone appeared as an `audio-gateway` card. Its active PipeWire node was
+`Stream/Output/Audio` with `api.bluez5.profile=a2dp-source` and SBC, and two
+active links led to the internal ALSA sink. Cristian confirmed that phone music
+was audible on Debian. The dynamic source node disappeared when playback
+paused.
+
+With explicit authorization, only the originally observed phone sink-input was
+moved to the Sony sink for 30 seconds. It became RUNNING, then the A2DP source
+stream disappeared by itself. Music was interrupted and ended; the three
+Bluetooth devices stayed connected, the default and volume were unchanged, and
+no route or stream remained to restore. No raw private identifiers, audio,
+recordings, or complete logs are included. This does not identify RF cause,
+codec cause, WirePlumber cause, or prove triple-stream support.
+
+Potential causes to measure separately are BlueZ transport/profile state,
+PipeWire node/link errors and xruns, codec/radio state, WirePlumber target and
+stream-restore decisions, and source disappearance independent of sink routing.
+A safe next control is one phone-to-host A2DP source plus one headphone, with
+the second headphone powered off, using only read-only aggregate snapshots from
+`pactl -f json`, `pw-dump`, `pw-top`, `wpctl`/WirePlumber metadata, and
+Bluetooth card/transport state. Do not capture music, raw logs, private IDs, or
+change defaults/configuration.

@@ -1255,10 +1255,24 @@ WirePlumber 0.5.8, and SBC. The local-to-Sony control ran for 180.2 s with no
 user-reported cuts; G435-only had subjective cuts; local dual through the
 original combine route ran for 180.3 s and had subjective cuts every 2--3 s.
 All route cleanup, source restoration, and default preservation checks passed.
+The Wi-Fi link remained stable at 5745 MHz (5 GHz) in all three comparisons;
+the user also reported no cuts when G435 played directly from the iPhone, but
+that direct-control duration was not measured.
+
+| Case | Duration / samples | Aggregated observation | User report |
+| --- | --- | --- | --- |
+| Sony only | 180.2 s / 319 | 319 transport-active, 317 sink-RUNNING, 2 IDLE, ERR delta 0 | No cuts |
+| G435 only | 180.5 s / 319 | 319 transport-active/RUNNING, ERR delta 0 | Subjective microcuts |
+| Local dual combine | 180.3 s / 305 | Exact source route; 303 RUNNING and 304 active transport samples per output, ERR delta 0 | Cuts every 2--3 s |
+
+The table combines read-only counters with subjective listening and does not
+prove radio, hardware, or scheduling causality.
 
 During a separate 45.4 s dual run, temporary WirePlumber logging level 4
 recorded 36 exact `media-sink.c` reduce-bitpool events (18 per anonymous
-instance) and 48 increase events, with observed bitrate parameters 24--53.
+instance) and 48 increase events, with observed SBC parameters 24--53. These
+are bitpool events, not bitrate measurements. The reduce log is rate-limited
+to roughly 500 ms and detailed logging can add overhead.
 The level was restored to 2 and the route was cleaned. This is evidence of
 backpressure reaching the SBC sink's rate-control branch, not a packet-loss
 counter or proof of RF, hardware, or acoustic causality. PipeWire 1.4.2's
@@ -1270,6 +1284,10 @@ The exact source is
 No supported per-device bitpool knob was found. `bluez5.default.rate` and
 `bluez5.default.channels` are monitor defaults, not a per-device congestion
 control, and changing route PCM rate would not change the negotiated SBC rate.
+See the versioned PipeWire properties source at
+<https://github.com/PipeWire/pipewire/blob/1.4.2/doc/dox/config/pipewire-props.7.md>
+and the SBC codec implementation at
+<https://github.com/PipeWire/pipewire/blob/1.4.2/spa/plugins/bluez5/a2dp-codec-sbc.c>.
 
 PipeWire 1.4.2's combine-stream module does expose
 `combine.latency-compensate`, described as delay buffers that match stream

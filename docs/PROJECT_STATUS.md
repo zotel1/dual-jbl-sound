@@ -1043,10 +1043,17 @@ Owner-authorized Dot diagnostics on BlueZ 5.84/PipeWire 1.4.2/WirePlumber
 0.5.8 found a stable 180.2 s local-to-Sony control, subjective cuts in the
 G435-only case, and subjective cuts every 2--3 s in a 180.3 s local-dual
 combine run. Cleanup, source restoration, and default preservation passed.
+A stable 5745 MHz (5 GHz) Wi-Fi link was present in all three comparisons;
+the user also reported no cuts for G435 direct from the iPhone, with duration
+not measured. Sony-only ran 180.2 s/319 samples (ERR delta 0), G435-only ran
+180.5 s/319 samples (ERR delta 0), and local-dual ran 180.3 s/305 exact-route
+samples (303 RUNNING and 304 active transport samples per output, ERR delta 0).
+The cuts are subjective reports alongside these counters, not causal proof.
 A separate 45.4 s dual run at temporary log level 4 recorded 36 exact
-reduce-bitpool events and 48 increase events, with bitrate parameters 24--53;
+reduce-bitpool events and 48 increase events, with SBC parameters 24--53;
 logging was restored to level 2. These events prove observed transport
 backpressure, not a total packet-loss count or a proven RF/hardware cause.
+Reduce logging is rate-limited around 500 ms, and debug overhead is possible.
 
 The PipeWire 1.4.2 source shows the SBC sink discarding a packet when its
 transport flush returns `-EAGAIN`:

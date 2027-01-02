@@ -362,7 +362,9 @@ was tested. No host mutation is allowed.
 **Evidence:** Dot's owner-authorized controls showed no reported cuts for the
 local-to-Sony control, subjective cuts for G435-only, and subjective cuts in
 local dual. Temporary level-4 logs during dual playback recorded 36 exact
-reduce-bitpool and 48 increase events, with observed bitrate parameters 24--53.
+reduce-bitpool and 48 increase events, with observed SBC parameters 24--53;
+these are bitpool events, not bitrate measurements, and reduce logging is
+rate-limited around 500 ms.
 PipeWire 1.4.2 `media-sink.c` reduces bitpool after a transport flush returns
 `-EAGAIN` and discards that packet; this is not a complete loss counter.
 

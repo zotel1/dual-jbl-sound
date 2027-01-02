@@ -552,3 +552,13 @@ hardware changes are involved.
 - Normalized observed PipeWire Port `info.direction` values and rejected
   conflicts with the fallback property; recorded the limited private schema
   probe without claiming link integration.
+
+## Unreleased — DJ-F04-008 private integration boundary
+
+- Added a synthetic raw-graph integration test for exact links, source loss,
+  owned cleanup, and explicit fresh recovery.
+- Recorded Dot's bounded private PipeWire/WirePlumber observation: negotiated
+  FL/FR ports, two active links to the owned null sink, alternate-sink survival
+  after owned-target destruction, and cleanup across 22 observations. The
+  repository's parser/session tests remain hermetic; BlueZ identity was a
+  fixture and no physical/Bluetooth validation is implied.

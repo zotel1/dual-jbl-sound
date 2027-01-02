@@ -989,8 +989,8 @@ Activation requires one selected A2DP transport, exact Device1 path, source
 class/profile, node/object identity, owned target/token, route validation, and
 exactly two stereo links. Absence, ambiguity, malformed data, stale identity,
 foreign target, or extra links fail closed without mutation. No real host
-reader, Bluetooth action, route move, or private PipeWire integration was run;
-F04-008 remains responsible for that adapter boundary and virtual verification.
+reader, Bluetooth action, or route move is used; F04-008 supplies the private
+graph verification documented below.
 
 For the future real reader, join `node.device.id` to the unique PipeWire
 Device and compare `api.bluez5.path` with the selected Device1 path. Do not
@@ -1004,8 +1004,8 @@ pw-dump-shaped PipeWire data. It verifies connected Device1, one local UUID
 110b transport, `node.device.id` to unique bluez Device/path join, source
 class/profile, typed node/object IDs, trusted sink name/id/serial, distinct
 FL/FR ports, and exactly two active links. Raw fixtures and coordinator tests
-pass; no host or private PipeWire integration was run, so real WirePlumber
-autorouting remains unverified.
+pass; the later F04-008 private harness validates the graph boundary, while
+real Bluetooth/WirePlumber autorouting remains unverified.
 
 ### F04-007 raw-shape correction
 
@@ -1023,3 +1023,16 @@ The parser normalizes observed private PipeWire `Port.info.direction`
 property for consistency. A private schema probe used only dummy/null sinks
 and synthetic playback; it did not exercise BlueZ, WirePlumber policy, or
 source-port negotiation. No real two-link integration is claimed.
+
+## DJ-F04-008 private integration boundary
+
+Added a 360-test synthetic integration surrogate covering raw snapshot parsing,
+coordinator loss, owned cleanup, and explicit recovery with a new transport
+path/route token/generation/nonce. Separately, Dot observed PipeWire 1.4.2 and
+WirePlumber 0.5.8 in isolated runtime/config directories with
+hardware/Bluetooth/video disabled and invalid D-Bus buses: real negotiated
+FL/FR ports, two active links to an owned null sink, alternate-sink survival
+after owned-target destruction, and cleanup across 22 observations. That run
+did not execute the repository parser/coordinator and used only fixture
+Device1/MediaTransport1 identity. Bluetooth transport, physical audio,
+autorouting with real Bluetooth, and sync remain unverified.

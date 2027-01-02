@@ -1190,9 +1190,10 @@ links whose observed state is `active`. Duplicate nodes, ports, missing or
 stale joins, inactive/unknown links, and extra destinations are rejected.
 
 This parser is exercised with raw-shaped synthetic fixtures and never runs a
-host command. A private PipeWire/WirePlumber integration was not run, so
-WirePlumber autorouting and physical Bluetooth fail-closed behavior remain
-unverified. The future reader must preserve the same join and never compare a
+host command. At the time of F04-007 implementation, private integration was
+not yet run; the later F04-008 harness is documented below. WirePlumber
+autorouting and physical Bluetooth fail-closed behavior remain unverified. The
+future reader must preserve the same join and never compare a
 BlueZ transport pointer to a D-Bus path.
 
 ### F04-007 raw-shape correction
@@ -1223,3 +1224,26 @@ WirePlumber policy, Bluetooth, or the host session. It confirmed schema
 behavior only. Source ports were not negotiated, so no owned two-link
 validation was claimed. F04-008 must validate negotiated ports with an
 explicit private policy before any real integration.
+
+## DJ-F04-008 private integration boundary
+
+Added `tests/test_bluetooth_private_integration.py` as a reproducible,
+read-only synthetic surrogate. It feeds raw-shaped Device1/MediaTransport1
+and pw-dump snapshots through the real F04-007 parser, coordinator, and
+F04-006 session. The test proves exact active FL/FR ownership, source loss,
+cleanup of only the owned route, and recovery only after a new transport path,
+route token, generation, and nonce. It does not pretend that the synthetic
+Device/transport is a real BlueZ device.
+
+A separate Dot-run observation used PipeWire 1.4.2 and WirePlumber 0.5.8 with
+private runtime/config directories, invalid D-Bus buses, and
+hardware/Bluetooth/video disabled. It negotiated real FL/FR ports for a
+synthetic `pw-play` stream and two active links to the exact owned null sink;
+the alternate null sink survived owned-sink destruction across 22 observations.
+Cleanup was confirmed. This observation did not execute the repository parser
+or coordinator; the repository's 360 tests remain hermetic parser/session
+coverage. Only Device1/MediaTransport1 identity was a fixture in the isolated
+observation (no BlueZ connection).
+
+This validates the private graph/lifecycle boundary, not Bluetooth transport,
+WirePlumber Bluetooth autorouting, physical audio, or synchronization.

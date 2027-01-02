@@ -1048,3 +1048,20 @@ The host query confirmed the interface/property shape, but no physical control
 was repeated for F04-004. PipeWire 1.4.2 has no accepted decoder-underrun
 counter in this unit; `pw-top`/graph counters remain observational and silence
 padding can hide missing packets. Source: <https://kernel.googlesource.com/pub/scm/bluetooth/bluez/%2B/master/doc/org.bluez.MediaTransport.rst>.
+
+### F04-004 selection hardening
+
+The collector requires explicit selectors in the form `phone=<exact Alias or
+Name>`, `output-a=<exact Alias or Name>`, and `output-b=<exact Alias or Name>`
+for the selected case. It resolves them against `org.bluez.Device1` and
+rejects duplicates; a temporarily absent expected device or transport is
+reported as missing/unknown rather than becoming a synthetic value. The A2DP
+UUID is profile context only and does not infer application direction or
+local/remote roles.
+
+Use the system interpreter because `dbus-python` is a host dependency:
+`/usr/bin/python3 -I -B tools/bluez_transport_diagnostics.py ...`. The
+ObjectManager call is bounded. State transitions, codec changes, delay
+changes, and identity replacement are separate aggregates. Delay coverage and
+ranges are per selected role and incomplete if any expected role is absent or
+lacks `Delay` in any sample.

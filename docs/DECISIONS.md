@@ -256,3 +256,11 @@ change transport properties as part of stability evidence.
 transport interface. Keep only redacted role/state/transition aggregates and
 the documented one-tenth-millisecond delay unit. This is transport timing
 metadata, not acoustic latency or packet-loss telemetry.
+
+**Selection and coverage refinement:** device roles use explicit exact
+`Device1` Alias/Name selectors. A2DP UUIDs remain profile context only and do
+not determine application direction. Missing or ambiguous selected devices,
+missing transports, missing delay values, and identity replacement remain
+unknown/incomplete; they are never represented as zero. The diagnostic uses a
+bounded system D-Bus call and separates state, codec, delay, and identity
+changes.

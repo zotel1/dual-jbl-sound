@@ -506,3 +506,8 @@ hardware changes are involved.
   paths are excluded.
 - No physical control was repeated. Missing decoder-underrun telemetry remains
   an explicit limitation rather than a synthetic zero.
+
+- Hardened F04-004 selection to exact Device1 Alias/Name role selectors,
+  normalized dbus-python numeric wrappers, bounded ObjectManager calls, and
+  per-role delay coverage that remains incomplete when an expected role is
+  missing.

@@ -971,3 +971,12 @@ rejects source identity reuse, and never reconnects, adopts a replacement
 stream, moves a foreign stream, or changes system state. Adapter/session
 integration and virtual verification remain F04-007; no physical validation
 was performed.
+
+### F04-006 audit correction
+
+The pure contract requires the resolver-confirmed opaque Device1 path in
+addition to the display selector. A session cannot begin without confirmed
+route ownership; cleanup remains unconfirmed while the owned route is pending
+or active. Recovery requires a different nonce and `stop(selection)` rejects
+stale selections. Sensitive in-memory fields are excluded from `repr` and
+there is no persistence of transport, node, target, or route tokens.

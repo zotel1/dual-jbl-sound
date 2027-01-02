@@ -530,3 +530,6 @@ hardware changes are involved.
   the explicit PipeWire A2DP source stream observation.
 - No Bluetooth, PipeWire, route, system, network, or hardware state was
   changed; adapter/session integration remains a separate next unit.
+
+- Tightened F04-006 with exact Device1-path binding, mandatory confirmed route
+  ownership, generation-aware stop, nonce freshness, and redacted repr fields.

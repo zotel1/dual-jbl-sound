@@ -300,3 +300,9 @@ stream, moves a foreign stream, persists private identities, or changes
 Bluetooth/PipeWire/system state. Cleanup failure remains lost and typed until
 an explicit retry is confirmed. The adapter/session bridge and virtual
 integration are deferred to F04-007.
+
+**Audit refinement:** the explicit resolver must provide the opaque Device1
+path; a matching Alias/Name is not an identity. The session may begin only
+with confirmed ownership of the route it will clean. While pending or active,
+cleanup is unconfirmed. Stop operations require the current selection token,
+and selection/identity fields are excluded from repr and persistence.

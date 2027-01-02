@@ -7,7 +7,7 @@ asks an injected owner to stop the route it owns when that correlation fails.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Protocol
 
@@ -32,9 +32,9 @@ class BluetoothInputState(StrEnum):
 class BluetoothTransportIdentity:
     """Identify one observed MediaTransport1 instance in memory only."""
 
-    device_path: str
-    transport_path: str
-    uuid: str
+    device_path: str = field(repr=False)
+    transport_path: str = field(repr=False)
+    uuid: str = field(repr=False)
 
     def __post_init__(self) -> None:
         """Reject incomplete transport identities."""
@@ -46,15 +46,15 @@ class BluetoothTransportIdentity:
 class PipeWireStreamIdentity:
     """Identify one observed PipeWire source stream and its owned target."""
 
-    node_id: int
-    object_serial: int
-    device_path: str
-    media_class: str
-    bluez_profile: str
-    target_identity: str
-    route_token: str
-    owned_by_session: bool
-    active: bool
+    node_id: int = field(repr=False)
+    object_serial: int = field(repr=False)
+    device_path: str = field(repr=False)
+    media_class: str = field(repr=False)
+    bluez_profile: str = field(repr=False)
+    target_identity: str = field(repr=False)
+    route_token: str = field(repr=False)
+    owned_by_session: bool = field(repr=False)
+    active: bool = field(repr=False)
 
     def __post_init__(self) -> None:
         """Validate numeric identity and exact ownership fields."""
@@ -102,11 +102,12 @@ class BluetoothInputObservation:
 class BluetoothInputSelection:
     """Bind a user selection to one route generation and owned target."""
 
-    device_selector: str
-    target_identity: str
-    route_token: str
+    device_selector: str = field(repr=False)
+    device_path: str = field(repr=False)
+    target_identity: str = field(repr=False)
+    route_token: str = field(repr=False)
     generation: int
-    nonce: str
+    nonce: str = field(repr=False)
     route_owned: bool = False
 
     def __post_init__(self) -> None:
@@ -115,7 +116,7 @@ class BluetoothInputSelection:
             raise ValueError("Bluetooth device selector is required.")
         if not all(
             isinstance(value, str) and value
-            for value in (self.target_identity, self.route_token, self.nonce)
+            for value in (self.device_path, self.target_identity, self.route_token, self.nonce)
         ):
             raise ValueError("Bluetooth input selection is incomplete.")
         if type(self.generation) is not int or self.generation < 1:
@@ -155,10 +156,11 @@ class BluetoothInputSession:
     def begin(
         self,
         device_selector: str,
+        device_path: str,
         target_identity: str,
         route_token: str,
         nonce: str,
-        route_owned: bool = False,
+        route_owned: bool,
     ) -> BluetoothInputSelection:
         """Begin a new waiting generation without touching Bluetooth or audio."""
         if self._state is BluetoothInputState.ACTIVE:
@@ -171,14 +173,24 @@ class BluetoothInputSession:
             and self._selection.route_owned
         ):
             raise BluetoothInputError("Cannot replace a waiting session that owns a route.")
+        if not route_owned:
+            raise BluetoothInputError("Bluetooth input requires a confirmed owned route.")
+        if self._selection is not None and nonce == self._selection.nonce:
+            raise BluetoothInputError("Bluetooth input recovery requires a new nonce.")
         generation = 1 if self._selection is None else self._selection.generation + 1
         selection = BluetoothInputSelection(
-            device_selector, target_identity, route_token, generation, nonce, route_owned
+            device_selector,
+            device_path,
+            target_identity,
+            route_token,
+            generation,
+            nonce,
+            route_owned,
         )
         self._selection = selection
         self._identity = None
         self._state = BluetoothInputState.WAITING
-        self._cleanup_confirmed = True
+        self._cleanup_confirmed = False
         self._error = None
         return selection
 
@@ -218,15 +230,11 @@ class BluetoothInputSession:
             return self.observe(selection, None)
         return self.observe(selection, observations[0])
 
-    def stop(self, selection: BluetoothInputSelection | None = None) -> BluetoothInputSnapshot:
+    def stop(self, selection: BluetoothInputSelection) -> BluetoothInputSnapshot:
         """Stop the owned route and report failure if cleanup is not confirmed."""
-        if selection is not None and not self._is_current(selection):
+        if not self._is_current(selection):
             raise BluetoothInputError("Stale Bluetooth input selection cannot stop the session.")
         if self._state is BluetoothInputState.STOPPED:
-            self._state = BluetoothInputState.STOPPED
-            self._cleanup_confirmed = True
-            return self.snapshot()
-        if self._state is BluetoothInputState.WAITING and not self._selection.route_owned:
             self._state = BluetoothInputState.STOPPED
             self._cleanup_confirmed = True
             return self.snapshot()
@@ -262,6 +270,7 @@ class BluetoothInputSession:
         stream = observation.stream
         return (
             observation.device_selector == selection.device_selector
+            and observation.transport.device_path == selection.device_path
             and observation.transport_state == "active"
             and stream.media_class == "Stream/Output/Audio"
             and stream.bluez_profile == "a2dp-source"

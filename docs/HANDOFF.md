@@ -1138,3 +1138,14 @@ The contract is based on the read-only BlueZ 5.84 `MediaTransport1` and
 <https://github.com/bluez/bluez/blob/5.84/doc/org.bluez.Device.rst>, and
 <https://github.com/PipeWire/pipewire/blob/1.4.2/spa/plugins/bluez5/bluez5-device.c>.
 No physical or system integration was performed in this unit.
+
+### F04-006 audit correction
+
+The selection now carries the resolver-confirmed opaque Device1 path in
+memory; matching a display label alone is insufficient. The route owner must
+pass `route_owned=True` before a Bluetooth session can enter `waiting`, so
+`cleanup_confirmed` is false while that owned route is pending or active. A
+new generation requires a different nonce, and `stop(selection)` requires the
+current selection object, preventing stale cleanup callbacks from affecting a
+new session. Sensitive selection and identity fields use non-revealing
+`repr` behavior and are never serialized.

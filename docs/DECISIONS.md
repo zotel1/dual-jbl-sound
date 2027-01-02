@@ -282,3 +282,27 @@ acoustic latency.
 recovery using a fresh exact identity. It must not auto-reconnect, adopt an
 unrelated source, or change global BlueZ, codec, Wi-Fi, quantum, or system
 settings without separate versioned evidence and authorization.
+
+## DJ-F04-006 — Bluetooth input requires a fresh owned session
+
+**Decision:** Model Bluetooth input as an explicit session with
+`waiting`, `active`, `lost`, and `stopped` states. Activation requires a fresh
+observation that correlates the selected A2DP transport with the exact
+PipeWire source stream, node/object identity, owned route token, and target.
+Both A2DP UUIDs remain context; the PipeWire `Stream/Output/Audio` and
+`a2dp-source` properties establish source direction. A new manual recovery
+receives a new generation and nonce; a stale callback or reused source
+identity cannot affect it.
+
+**Safety boundary:** Transport loss or changed ownership stops only the
+injected owned route callback. The contract never reconnects, adopts a new
+stream, moves a foreign stream, persists private identities, or changes
+Bluetooth/PipeWire/system state. Cleanup failure remains lost and typed until
+an explicit retry is confirmed. The adapter/session bridge and virtual
+integration are deferred to F04-007.
+
+**Audit refinement:** the explicit resolver must provide the opaque Device1
+path; a matching Alias/Name is not an identity. The session may begin only
+with confirmed ownership of the route it will clean. While pending or active,
+cleanup is unconfirmed. Stop operations require the current selection token,
+and selection/identity fields are excluded from repr and persistence.

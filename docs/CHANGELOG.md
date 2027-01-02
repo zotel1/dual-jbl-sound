@@ -557,8 +557,8 @@ hardware changes are involved.
 
 - Added a synthetic raw-graph integration test for exact links, source loss,
   owned cleanup, and explicit fresh recovery.
-- Added a bounded private PipeWire/WirePlumber harness. It observed negotiated
-  FL/FR ports and two active links to the owned null sink, detected owned-target
-  loss, preserved an alternate sink, and required a new session generation.
-  BlueZ identity remained fixture-only; no physical or Bluetooth validation is
-  implied.
+- Recorded Dot's bounded private PipeWire/WirePlumber observation: negotiated
+  FL/FR ports, two active links to the owned null sink, alternate-sink survival
+  after owned-target destruction, and cleanup across 22 observations. The
+  repository's parser/session tests remain hermetic; BlueZ identity was a
+  fixture and no physical/Bluetooth validation is implied.

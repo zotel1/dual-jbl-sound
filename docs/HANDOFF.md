@@ -1235,17 +1235,15 @@ cleanup of only the owned route, and recovery only after a new transport path,
 route token, generation, and nonce. It does not pretend that the synthetic
 Device/transport is a real BlueZ device.
 
-A subsequent run of `tools/bluetooth_private_integration.py` used PipeWire
-1.4.2 and WirePlumber 0.5.8 with private runtime/config directories, invalid
-D-Bus buses, and hardware/Bluetooth/video disabled. It negotiated real FL/FR
-ports for a synthetic `pw-play` stream and two active links to the exact owned
-null sink; the alternate null sink survived. The real PipeWire graph and live
-`pw-link` listing were passed to the parser, while only Device1/MediaTransport1
-identity was an explicit fixture (no BlueZ connection). Destroying the owned
-sink produced `LOST`, cleanup recorded only the owned route token, and a new
-generation was required for recovery. Result: active/lost/alternate-survived,
-one owned cleanup token, generation 2. No host audio, hardware, BlueZ, network,
-or system configuration was touched.
+A separate Dot-run observation used PipeWire 1.4.2 and WirePlumber 0.5.8 with
+private runtime/config directories, invalid D-Bus buses, and
+hardware/Bluetooth/video disabled. It negotiated real FL/FR ports for a
+synthetic `pw-play` stream and two active links to the exact owned null sink;
+the alternate null sink survived owned-sink destruction across 22 observations.
+Cleanup was confirmed. This observation did not execute the repository parser
+or coordinator; the repository's 360 tests remain hermetic parser/session
+coverage. Only Device1/MediaTransport1 identity was a fixture in the isolated
+observation (no BlueZ connection).
 
 This validates the private graph/lifecycle boundary, not Bluetooth transport,
 WirePlumber Bluetooth autorouting, physical audio, or synchronization.

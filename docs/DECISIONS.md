@@ -346,10 +346,11 @@ boundary without involving BlueZ or hardware.
 
 **Evidence:** The synthetic integration path runs the real parser, adapter,
 coordinator, and session against raw-shaped fixtures and proves loss/cleanup/
-new-generation behavior. The bounded private harness additionally ran
-PipeWire 1.4.2/WirePlumber 0.5.8 with disabled hardware/Bluetooth/video,
-observed negotiated FL/FR ports and two active links to an owned null sink,
-then detected target loss without adopting the alternate sink.
+new-generation behavior. Separately, Dot observed PipeWire 1.4.2/WirePlumber
+0.5.8 with disabled hardware/Bluetooth/video, negotiated FL/FR ports and two
+active links to an owned null sink, then destroyed the owned sink while the
+alternate survived across 22 observations. That run did not execute the
+repository parser/coordinator.
 
 **Boundary:** This is a private PipeWire graph/lifecycle result, not a BlueZ
 transport or physical Bluetooth result. Device1/MediaTransport1 data is a

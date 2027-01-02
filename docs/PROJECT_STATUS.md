@@ -1028,14 +1028,11 @@ source-port negotiation. No real two-link integration is claimed.
 
 Added a 360-test synthetic integration surrogate covering raw snapshot parsing,
 coordinator loss, owned cleanup, and explicit recovery with a new transport
-path/route token/generation/nonce. The new private harness also ran PipeWire
-1.4.2 and WirePlumber 0.5.8 in isolated runtime/config directories with
-hardware/Bluetooth/video disabled and invalid D-Bus buses. It observed real
-negotiated FL/FR ports and two active links from a synthetic `pw-play` stream to
-the owned null sink; the alternate sink survived owned-target destruction.
-F04-007 consumed the real graph plus live link listing, with only BlueZ
-Device1/MediaTransport1 identity supplied as a clearly labelled fixture.
-Coordinator status became LOST, one owned cleanup token was recorded, and the
-next session used generation 2. This is private graph/lifecycle evidence only;
-Bluetooth transport, physical audio, autorouting with real BlueZ, and sync
-remain unverified. No host audio or system configuration was touched.
+path/route token/generation/nonce. Separately, Dot observed PipeWire 1.4.2 and
+WirePlumber 0.5.8 in isolated runtime/config directories with
+hardware/Bluetooth/video disabled and invalid D-Bus buses: real negotiated
+FL/FR ports, two active links to an owned null sink, alternate-sink survival
+after owned-target destruction, and cleanup across 22 observations. That run
+did not execute the repository parser/coordinator and used only fixture
+Device1/MediaTransport1 identity. Bluetooth transport, physical audio,
+autorouting with real Bluetooth, and sync remain unverified.

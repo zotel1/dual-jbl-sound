@@ -562,3 +562,12 @@ hardware changes are involved.
   after owned-target destruction, and cleanup across 22 observations. The
   repository's parser/session tests remain hermetic; BlueZ identity was a
   fixture and no physical/Bluetooth validation is implied.
+
+## Unreleased — DJ-F04-009 SBC congestion findings
+
+- Recorded owner-authorized local-control and dual-route SBC observations and
+  the bounded temporary log evidence of reduce/increase bitpool events.
+- Documented that PipeWire 1.4.2 drops a packet on transport `-EAGAIN`, while
+  no per-device bitpool knob was verified.
+- Kept production routing unchanged; `combine.latency-compensate` is documented
+  as a future controlled delay experiment, not as a packet-loss fix.

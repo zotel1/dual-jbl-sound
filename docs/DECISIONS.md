@@ -356,3 +356,24 @@ repository parser/coordinator.
 transport or physical Bluetooth result. Device1/MediaTransport1 data is a
 fixture, and no real Bluetooth autorouting, physical audio, or synchronization
 was tested. No host mutation is allowed.
+
+## DJ-F04-009 — Treat SBC backpressure as diagnosis, not a tunable bitpool
+
+**Evidence:** Dot's owner-authorized controls showed no reported cuts for the
+local-to-Sony control, subjective cuts for G435-only, and subjective cuts in
+local dual. Temporary level-4 logs during dual playback recorded 36 exact
+reduce-bitpool and 48 increase events, with observed bitrate parameters 24--53.
+PipeWire 1.4.2 `media-sink.c` reduces bitpool after a transport flush returns
+`-EAGAIN` and discards that packet; this is not a complete loss counter.
+
+**Decision:** Do not invent a per-device SBC rate/bitpool setting or add a
+Python AIMD controller disconnected from the native transport. The
+`bluez5.default.rate`/`channels` settings are monitor defaults, not a verified
+per-device control. Keep the current route unchanged.
+
+**Latency boundary:** `combine.latency-compensate` is a supported
+combine-stream delay-buffer option for matching stream latencies, but it does
+not recover discarded SBC packets. It was not evaluated here because equal
+private null-sink clocks cannot represent the physical transport asymmetry.
+Future work must be opt-in, use controlled unequal digital delay, and measure
+marker alignment separately from transport loss.

@@ -1247,3 +1247,37 @@ observation (no BlueZ connection).
 
 This validates the private graph/lifecycle boundary, not Bluetooth transport,
 WirePlumber Bluetooth autorouting, physical audio, or synchronization.
+
+## DJ-F04-009 SBC congestion findings
+
+Dot's owner-authorized read-only comparison used BlueZ 5.84, PipeWire 1.4.2,
+WirePlumber 0.5.8, and SBC. The local-to-Sony control ran for 180.2 s with no
+user-reported cuts; G435-only had subjective cuts; local dual through the
+original combine route ran for 180.3 s and had subjective cuts every 2--3 s.
+All route cleanup, source restoration, and default preservation checks passed.
+
+During a separate 45.4 s dual run, temporary WirePlumber logging level 4
+recorded 36 exact `media-sink.c` reduce-bitpool events (18 per anonymous
+instance) and 48 increase events, with observed bitrate parameters 24--53.
+The level was restored to 2 and the route was cleaned. This is evidence of
+backpressure reaching the SBC sink's rate-control branch, not a packet-loss
+counter or proof of RF, hardware, or acoustic causality. PipeWire 1.4.2's
+`media-sink.c` discards the packet when the transport flush returns `-EAGAIN`;
+the logs therefore do not establish the total number of lost packets.
+
+The exact source is
+<https://github.com/PipeWire/pipewire/blob/1.4.2/spa/plugins/bluez5/media-sink.c#L824-L846>.
+No supported per-device bitpool knob was found. `bluez5.default.rate` and
+`bluez5.default.channels` are monitor defaults, not a per-device congestion
+control, and changing route PCM rate would not change the negotiated SBC rate.
+
+PipeWire 1.4.2's combine-stream module does expose
+`combine.latency-compensate`, described as delay buffers that match stream
+latencies. It is a synchronization/delay mechanism, not a repair for SBC
+`-EAGAIN` drops. The current product route remains unchanged; no virtual
+latency-compensation comparison was run in this unit because the isolated
+null-sink graph has no independent transport latency to compensate. A future
+opt-in test must compare `false` versus `true` with a controlled unequal delay
+and measure digital marker alignment, without presenting it as packet-loss
+mitigation. Source:
+<https://github.com/PipeWire/pipewire/blob/1.4.2/src/modules/module-combine-stream.c#L2242-L2254>.

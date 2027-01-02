@@ -1036,3 +1036,28 @@ after owned-target destruction, and cleanup across 22 observations. That run
 did not execute the repository parser/coordinator and used only fixture
 Device1/MediaTransport1 identity. Bluetooth transport, physical audio,
 autorouting with real Bluetooth, and sync remain unverified.
+
+## DJ-F04-009 SBC congestion findings
+
+Owner-authorized Dot diagnostics on BlueZ 5.84/PipeWire 1.4.2/WirePlumber
+0.5.8 found a stable 180.2 s local-to-Sony control, subjective cuts in the
+G435-only case, and subjective cuts every 2--3 s in a 180.3 s local-dual
+combine run. Cleanup, source restoration, and default preservation passed.
+A separate 45.4 s dual run at temporary log level 4 recorded 36 exact
+reduce-bitpool events and 48 increase events, with bitrate parameters 24--53;
+logging was restored to level 2. These events prove observed transport
+backpressure, not a total packet-loss count or a proven RF/hardware cause.
+
+The PipeWire 1.4.2 source shows the SBC sink discarding a packet when its
+transport flush returns `-EAGAIN`:
+<https://github.com/PipeWire/pipewire/blob/1.4.2/spa/plugins/bluez5/media-sink.c#L824-L846>.
+No exact per-device bitpool/rate control was found. The `bluez5.default.rate`
+and `bluez5.default.channels` settings are monitor defaults, so no unsupported
+knob or Python-side AIMD algorithm was added.
+
+`combine.latency-compensate` is a supported combine-stream delay-buffer option
+for matching stream latencies, but it does not repair SBC drops. The current
+route remains unchanged; a virtual comparison with unequal controlled delays
+was deferred because equal null-sink clocks would not provide a meaningful
+transport-latency test. F04-009 therefore records diagnosis and a safe next
+experiment, not a fix or physical synchronization acceptance.

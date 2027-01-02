@@ -1,0 +1,155 @@
+"""Tests for the pure Bluetooth input session state machine."""
+
+from __future__ import annotations
+
+import pytest
+
+from dual_jbl_sound.bluetooth_input import (
+    A2DP_SOURCE_UUID,
+    BluetoothInputError,
+    BluetoothInputObservation,
+    BluetoothInputSession,
+    BluetoothInputState,
+    BluetoothTransportIdentity,
+    PipeWireStreamIdentity,
+)
+
+
+class FakeOwner:
+    """Record owned-route cleanup requests without touching audio."""
+
+    def __init__(self, fail: bool = False) -> None:
+        self.tokens: list[str] = []
+        self.fail = fail
+
+    def stop_owned_input(self, route_token: str) -> None:
+        """Record or fail one exact cleanup request."""
+        self.tokens.append(route_token)
+        if self.fail:
+            raise RuntimeError("fake cleanup failure")
+
+
+def observation(
+    *,
+    device_path: str = "/device/phone",
+    transport_path: str = "/transport/1",
+    node_id: int = 7,
+    serial: int = 70,
+    target: str = "sink-owned",
+    token: str = "route-token",
+    state: str = "active",
+    owned: bool = True,
+    active: bool = True,
+    selector: str = "Phone",
+) -> BluetoothInputObservation:
+    """Build one exact source/stream observation."""
+    return BluetoothInputObservation(
+        selector,
+        BluetoothTransportIdentity(device_path, transport_path, A2DP_SOURCE_UUID),
+        state,
+        PipeWireStreamIdentity(node_id, serial, device_path, target, token, owned, active),
+    )
+
+
+def test_waiting_becomes_active_only_for_exact_owned_source() -> None:
+    """Activate only when transport, stream, target, and ownership all match."""
+    owner = FakeOwner()
+    session = BluetoothInputSession(owner)
+    selection = session.begin("Phone", "sink-owned", "route-token", "nonce-1")
+
+    waiting = session.observe(selection, observation(target="other-sink"))
+    assert waiting.state is BluetoothInputState.WAITING
+    active = session.observe(selection, observation())
+
+    assert active.state is BluetoothInputState.ACTIVE
+    assert active.generation == 1
+    assert owner.tokens == []
+
+
+def test_stale_selection_cannot_change_new_generation() -> None:
+    """Ignore callbacks from a replaced generation without mutating the new one."""
+    owner = FakeOwner()
+    session = BluetoothInputSession(owner)
+    old = session.begin("Phone", "sink-owned", "route-1", "nonce-1")
+    session.observe(old, observation(token="route-1"))
+    session.stop()
+    new = session.begin("Phone", "sink-owned", "route-2", "nonce-2")
+
+    result = session.observe(old, observation(token="route-1", transport_path="/transport/old"))
+
+    assert result.state is BluetoothInputState.WAITING
+    assert result.generation == new.generation
+    assert owner.tokens == ["route-1"]
+
+
+def test_identity_reuse_after_recovery_is_rejected() -> None:
+    """Require a fresh transport identity for a new generation."""
+    owner = FakeOwner()
+    session = BluetoothInputSession(owner)
+    first = session.begin("Phone", "sink-owned", "route-1", "nonce-1")
+    session.observe(first, observation(token="route-1"))
+    session.stop()
+    second = session.begin("Phone", "sink-owned", "route-2", "nonce-2")
+
+    result = session.observe(second, observation(token="route-2"))
+
+    assert result.state is BluetoothInputState.WAITING
+    assert "already used" in (result.error or "")
+
+
+def test_active_identity_loss_stops_only_owned_route() -> None:
+    """Transition to lost and request cleanup when the transport changes."""
+    owner = FakeOwner()
+    session = BluetoothInputSession(owner)
+    selection = session.begin("Phone", "sink-owned", "route-1", "nonce-1")
+    session.observe(selection, observation(token="route-1"))
+
+    result = session.observe(
+        selection, observation(token="route-1", transport_path="/transport/new")
+    )
+
+    assert result.state is BluetoothInputState.LOST
+    assert result.cleanup_confirmed is True
+    assert owner.tokens == ["route-1"]
+
+
+def test_loss_never_adopts_new_stream_or_target() -> None:
+    """A replacement stream remains invalid until a new manual selection."""
+    owner = FakeOwner()
+    session = BluetoothInputSession(owner)
+    selection = session.begin("Phone", "sink-owned", "route-1", "nonce-1")
+    session.observe(selection, observation(token="route-1"))
+
+    result = session.observe(
+        selection,
+        observation(transport_path="/transport/new", target="sink-new", token="route-new"),
+    )
+
+    assert result.state is BluetoothInputState.LOST
+    assert owner.tokens == ["route-1"]
+
+
+def test_cleanup_failure_is_not_reported_as_stopped() -> None:
+    """Preserve lost state when owned cleanup fails."""
+    owner = FakeOwner(fail=True)
+    session = BluetoothInputSession(owner)
+    selection = session.begin("Phone", "sink-owned", "route-1", "nonce-1")
+    session.observe(selection, observation(token="route-1"))
+
+    with pytest.raises(BluetoothInputError):
+        session.observe(selection, observation(token="route-1", active=False))
+
+    assert session.snapshot().state is BluetoothInputState.LOST
+    assert session.snapshot().cleanup_confirmed is False
+
+
+def test_waiting_stop_has_no_mutation() -> None:
+    """Stopping before activation does not call the route owner."""
+    owner = FakeOwner()
+    session = BluetoothInputSession(owner)
+    session.begin("Phone", "sink-owned", "route-1", "nonce-1")
+
+    result = session.stop()
+
+    assert result.state is BluetoothInputState.STOPPED
+    assert owner.tokens == []

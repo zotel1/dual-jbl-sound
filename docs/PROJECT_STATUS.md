@@ -943,3 +943,17 @@ collector uses bounded ObjectManager calls and the system interpreter
 State, codec, delay, and identity changes are reported separately, with delay
 coverage/ranges per role. Coverage is false if an expected role or its delay is
 missing in any sample.
+
+## DJ-F04-005 Bluetooth transport findings
+
+Dot's previously authorized physical observations on 2/1/2027 ART are
+recorded in `docs/HANDOFF.md`; no new trial was run for this documentation
+unit. The local-dual/phone-idle control ran 90.4937 s with 115 valid samples,
+ERR delta 0, one state change, and no codec/delay/identity changes. The phone
+active comparison ran 11.9247 s with 15 valid samples, ERR delta 0, one state
+and one delay change, and no codec/identity changes before the phone
+MediaTransport1 disappeared. Cleanup and default preservation succeeded.
+These observations do not prove RF, packet loss, synchronization, or hardware
+fault. F04-006 should design explicit loss detection and manual recovery with
+non-reusable transport identity; it must not auto-reconnect or adopt another
+source.

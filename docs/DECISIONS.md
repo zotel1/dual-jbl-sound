@@ -244,3 +244,23 @@ control.
 causal attribution follows from these results. F04-004 must first correlate
 read-only transport/graph/counter data and test any private buffering hypothesis
 in isolation; no blind buffer, codec, Wi-Fi, BlueZ, or system change is allowed.
+
+## DJ-F04-004 — Observe BlueZ transports without acquiring them
+
+**Decision:** Add a separate read-only ObjectManager diagnostic for
+`org.bluez.MediaTransport1`; never call `Acquire`, `TryAcquire`, `Release`, or
+change transport properties as part of stability evidence.
+
+**Evidence boundary:** BlueZ 5.84 exposes `Device`, `UUID`, `Codec`,
+`Configuration`, `State`, optional `Delay`, and `Volume` on the observed
+transport interface. Keep only redacted role/state/transition aggregates and
+the documented one-tenth-millisecond delay unit. This is transport timing
+metadata, not acoustic latency or packet-loss telemetry.
+
+**Selection and coverage refinement:** device roles use explicit exact
+`Device1` Alias/Name selectors. A2DP UUIDs remain profile context only and do
+not determine application direction. Missing or ambiguous selected devices,
+missing transports, missing delay values, and identity replacement remain
+unknown/incomplete; they are never represented as zero. The diagnostic uses a
+bounded system D-Bus call and separates state, codec, delay, and identity
+changes.

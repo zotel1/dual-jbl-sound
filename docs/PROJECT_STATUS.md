@@ -980,3 +980,46 @@ route ownership; cleanup remains unconfirmed while the owned route is pending
 or active. Recovery requires a different nonce and `stop(selection)` rejects
 stale selections. Sensitive in-memory fields are excluded from `repr` and
 there is no persistence of transport, node, target, or route tokens.
+
+## DJ-F04-007 Bluetooth input adapter
+
+Implemented a read-only injected adapter and coordinator that transform exact
+BlueZ transport and PipeWire graph fixtures into the F04-006 observation.
+Activation requires one selected A2DP transport, exact Device1 path, source
+class/profile, node/object identity, owned target/token, route validation, and
+exactly two stereo links. Absence, ambiguity, malformed data, stale identity,
+foreign target, or extra links fail closed without mutation. No real host
+reader, Bluetooth action, route move, or private PipeWire integration was run;
+F04-008 remains responsible for that adapter boundary and virtual verification.
+
+For the future real reader, join `node.device.id` to the unique PipeWire
+Device and compare `api.bluez5.path` with the selected Device1 path. Do not
+compare a transport pointer with a D-Bus path; do not infer source direction
+from UUID alone.
+
+### F04-007 raw snapshot parser
+
+The adapter now includes a pure raw parser for ObjectManager-shaped BlueZ and
+pw-dump-shaped PipeWire data. It verifies connected Device1, one local UUID
+110b transport, `node.device.id` to unique bluez Device/path join, source
+class/profile, typed node/object IDs, trusted sink name/id/serial, distinct
+FL/FR ports, and exactly two active links. Raw fixtures and coordinator tests
+pass; no host or private PipeWire integration was run, so real WirePlumber
+autorouting remains unverified.
+
+### F04-007 raw-shape correction
+
+The raw parser follows observed JSON keys: node `device.id`, Device
+`object.serial`, Port `info.direction` (with the version-backed property
+fallback), and Link `info.state` plus explicit input/output port and node IDs.
+It accepts normalized dbus-python Boolean values for Device1 Connected. The
+parser does not claim timestamp freshness. Private PipeWire/WirePlumber
+integration was not run; tests are synthetic schema surrogates only.
+
+### F04-007 Port direction correction
+
+The parser normalizes observed private PipeWire `Port.info.direction`
+`input`/`output` values to internal `in`/`out`, while checking the fallback
+property for consistency. A private schema probe used only dummy/null sinks
+and synthetic playback; it did not exercise BlueZ, WirePlumber policy, or
+source-port negotiation. No real two-link integration is claimed.

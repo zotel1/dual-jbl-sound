@@ -306,3 +306,37 @@ path; a matching Alias/Name is not an identity. The session may begin only
 with confirmed ownership of the route it will clean. While pending or active,
 cleanup is unconfirmed. Stop operations require the current selection token,
 and selection/identity fields are excluded from repr and persistence.
+
+## DJ-F04-007 — Correlate Bluetooth input by exact graph ownership
+
+**Decision:** The adapter accepts no display-label identity as proof. It joins
+an explicit Device1 path, one A2DP MediaTransport1 record, and one
+PipeWire `Stream/Output/Audio` `a2dp-source` node with exact node/object
+identity, owned target/token, route validation, and two exact stereo links.
+Missing, ambiguous, stale, foreign, malformed, or extra-link snapshots produce
+no observation and never trigger mutation.
+
+**Source boundary:** The future PipeWire reader must join `node.device.id` to
+one Device object and compare `api.bluez5.path` with the selected Device1
+path. Transport pointers are not D-Bus paths. UUID is context only because
+PipeWire swaps local/remote profile meaning. `ConnectProfile`, `move-sink-input`,
+auto-reconnect, and fallback changes are outside this unit.
+
+**Raw snapshot boundary:** parse ObjectManager and pw-dump shapes before
+creating domain observations. Require one connected Device1, one local 110b
+transport, the unique `node.device.id` -> bluez Device -> `api.bluez5.path`
+join, exact source/sink identities, typed distinct FL/FR ports, and two active
+links. Unknown link state or any ambiguity is invalid. This remains a pure
+parser; real WirePlumber autorouting must be proven in a private integration
+before physical claims.
+
+**Schema correction:** use the literal raw keys observed in PipeWire 1.4.2:
+node `device.id`, Port `info.direction` (fallback to the version-backed
+property), and Link `info.state` with explicit input/output node and port IDs.
+Do not describe the logical Device join as a literal `node.device.id` key.
+Timestamp freshness is a reader concern, not a parser claim.
+
+**Port direction evidence:** the private PipeWire probe used `info.direction`
+values `input`/`output`, so the parser normalizes them and cross-checks the
+fallback property. The probe did not negotiate source ports or prove two-link
+routing; that remains an F04-008 integration gate.

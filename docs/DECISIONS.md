@@ -306,3 +306,18 @@ path; a matching Alias/Name is not an identity. The session may begin only
 with confirmed ownership of the route it will clean. While pending or active,
 cleanup is unconfirmed. Stop operations require the current selection token,
 and selection/identity fields are excluded from repr and persistence.
+
+## DJ-F04-007 — Correlate Bluetooth input by exact graph ownership
+
+**Decision:** The adapter accepts no display-label identity as proof. It joins
+an explicit Device1 path, one A2DP MediaTransport1 record, and one
+PipeWire `Stream/Output/Audio` `a2dp-source` node with exact node/object
+identity, owned target/token, route validation, and two exact stereo links.
+Missing, ambiguous, stale, foreign, malformed, or extra-link snapshots produce
+no observation and never trigger mutation.
+
+**Source boundary:** The future PipeWire reader must join `node.device.id` to
+one Device object and compare `api.bluez5.path` with the selected Device1
+path. Transport pointers are not D-Bus paths. UUID is context only because
+PipeWire swaps local/remote profile meaning. `ConnectProfile`, `move-sink-input`,
+auto-reconnect, and fallback changes are outside this unit.

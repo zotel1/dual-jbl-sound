@@ -1149,3 +1149,30 @@ new generation requires a different nonce, and `stop(selection)` requires the
 current selection object, preventing stale cleanup callbacks from affecting a
 new session. Sensitive selection and identity fields use non-revealing
 `repr` behavior and are never serialized.
+
+## DJ-F04-007 Bluetooth input adapter
+
+Added a read-only adapter in `src/dual_jbl_sound/bluetooth_input_adapter.py`.
+It accepts injected BlueZ `MediaTransport1` records and PipeWire source graph
+records and emits the F04-006 domain observation only when all joins are exact:
+selected Device1 path, one A2DP transport, `Stream/Output/Audio` with
+`a2dp-source`, node/object identity, exact owned target and route token, route
+validator approval, and exactly two stereo stream-to-sink links. Missing,
+ambiguous, stale, malformed, foreign, or extra-link data returns no
+observation or a safe typed adapter error; no source is adopted.
+
+The future real reader should join PipeWire's `node.device.id` to its unique
+Device object and require `api.bluez5.path` to equal the selected Device1 path.
+It must not compare the BlueZ transport pointer with a D-Bus path. This is
+based on the PipeWire/WirePlumber 1.4.2/0.5.8 source behavior:
+<https://github.com/PipeWire/pipewire/blob/1.4.2/spa/plugins/bluez5/bluez5-device.c#L602-L624>,
+<https://github.com/PipeWire/wireplumber/blob/0.5.8/src/scripts/monitors/bluez.lua#L216-L274>,
+<https://github.com/PipeWire/pipewire/blob/1.4.2/spa/plugins/bluez5/bluez5-dbus.c#L1586-L1630>.
+A2DP UUID remains context because PipeWire swaps local/remote profile meaning;
+`Device1.ConnectProfile` is deliberately not called.
+
+The coordinator converts read-only absence/errors into F04-006 loss handling
+and delegates cleanup only through the current owned session token. Tests use
+synthetic providers and exact graph fixtures. No host PipeWire, BlueZ, route,
+network, or hardware integration was run; no fail-closed claim is made for
+WirePlumber autorouting until F04-008 supplies a private integration test.

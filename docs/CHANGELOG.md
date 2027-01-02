@@ -511,3 +511,12 @@ hardware changes are involved.
   normalized dbus-python numeric wrappers, bounded ObjectManager calls, and
   per-role delay coverage that remains incomplete when an expected role is
   missing.
+
+## Unreleased — DJ-F04-005 Bluetooth transport findings
+
+- Documented the existing local-dual/phone-idle control and phone-active
+  comparison, including aggregate ERR/state/delay/identity coverage and the
+  observed phone transport disappearance.
+- Proposed F04-006 as an explicit loss/waiting/manual-recovery design. No
+  Bluetooth settings, routes, codecs, BlueZ version, or system configuration
+  were changed.

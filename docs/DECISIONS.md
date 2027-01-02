@@ -264,3 +264,21 @@ missing transports, missing delay values, and identity replacement remain
 unknown/incomplete; they are never represented as zero. The diagnostic uses a
 bounded system D-Bus call and separates state, codec, delay, and identity
 changes.
+
+## DJ-F04-005 — Treat Bluetooth input loss as an explicit state boundary
+
+**Decision:** Preserve the original combine route and separate Bluetooth input
+from local and AirPlay entry paths. A Bluetooth input is not considered
+recoverable merely because its Device1 object remains connected: the selected
+MediaTransport1 identity must still exist and match the observed stream.
+
+**Evidence boundary:** The recorded phone-active comparison ended after the
+phone MediaTransport1 disappeared while Device1 remained connected. This
+supports explicit loss detection, not a conclusion about RF, packet loss,
+codec failure, or hardware. Delay values remain transport metadata, not
+acoustic latency.
+
+**Next design:** F04-006 may add waiting/lost states and bounded, manual
+recovery using a fresh exact identity. It must not auto-reconnect, adopt an
+unrelated source, or change global BlueZ, codec, Wi-Fi, quantum, or system
+settings without separate versioned evidence and authorization.

@@ -227,3 +227,20 @@ ownership and make failures difficult to attribute.
 connectivity, exposed error deltas, and default preservation without storing
 PCM, raw logs, MACs, or song metadata. Treat decoder silence padding as a
 measurement limitation, not proof of a clean transport.
+
+## DJ-F04-003 — Interpret Bluetooth stability evidence conservatively
+
+**Decision:** Keep the original combine route and BlueZ 5.84 unchanged. Treat
+phone-internal, phone-dual, and local-dual results as separate path evidence,
+not as proof of a single Bluetooth or PipeWire cause.
+
+**Evidence:** Phone-internal playback was uninterrupted in the owner report;
+phone-dual had interference/near-cuts; local-dual was substantially better in
+the owner report. Exact route ownership, active links, cleanup, default
+preservation, and aggregate ERR coverage were verified in each authorized
+control.
+
+**Boundary:** No acoustic synchronization, RF diagnosis, packet-loss count, or
+causal attribution follows from these results. F04-004 must first correlate
+read-only transport/graph/counter data and test any private buffering hypothesis
+in isolation; no blind buffer, codec, Wi-Fi, BlueZ, or system change is allowed.

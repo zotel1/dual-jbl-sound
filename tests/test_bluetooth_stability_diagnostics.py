@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from typing import Any
 
 import pytest
 
@@ -15,102 +16,175 @@ from tools.bluetooth_stability_diagnostics import (
 )
 
 
-def _completed(args: list[str], **_: object) -> subprocess.CompletedProcess[str]:
-    """Return a successful fake command result for one allowlisted command."""
-    if args[0] == "/usr/bin/bluetoothctl":
-        output = "Device AA:BB:CC:DD:EE:FF Phone\n"
-    elif args[0] == "/usr/bin/pactl" and args[-1] == "sinks":
-        output = json.dumps([{"name": "sink_a", "state": "RUNNING"}])
-    elif args[0] == "/usr/bin/pactl" and args[-1] == "sink-inputs":
-        output = json.dumps(
-            [
-                {
-                    "index": 12,
-                    "sink": 4,
-                    "properties": {
-                        "api.bluez5.profile": "a2dp-source",
-                        "object.serial": "77",
-                    },
+def _payloads(
+    *,
+    source: bool = True,
+    links: list[dict[str, Any]] | None = None,
+    pw_top: str = "ID ERR\n21 2\n31 0\n32 1\n",
+) -> dict[str, str]:
+    """Build production-shaped fake snapshots without exposing them in output."""
+    sinks = json.dumps(
+        [
+            {"name": "sink_a", "description": "Output A", "state": "RUNNING"},
+            {"name": "sink_b", "description": "Output B", "state": "RUNNING"},
+        ]
+    )
+    inputs = json.dumps(
+        [
+            {
+                "index": 12,
+                "sink": 4,
+                "properties": {
+                    "api.bluez5.profile": "a2dp-source",
+                    "object.serial": "77",
+                },
+            }
+        ]
+        if source
+        else []
+    )
+    graph: list[dict[str, Any]] = [
+        {
+            "id": 21,
+            "info": {
+                "props": {
+                    "api.bluez5.profile": "a2dp-source",
+                    "media.class": "Stream/Output/Audio",
+                    "object.serial": "77",
                 }
-            ]
-        )
-    elif args[0] == "/usr/bin/pw-dump":
-        output = json.dumps(
-            [
-                {
-                    "id": 21,
-                    "info": {
-                        "props": {
-                            "api.bluez5.profile": "a2dp-source",
-                            "media.class": "Stream/Output/Audio",
-                            "node.error": 2,
-                        }
-                    },
-                },
-                {
-                    "type": "PipeWire:Interface:Link",
-                    "info": {"output-node-id": 21},
-                },
-            ]
-        )
-    else:
-        output = "sink_a\n"
-    return subprocess.CompletedProcess(args, 0, stdout=output, stderr="")
+            },
+        },
+        {"id": 31, "info": {"props": {"node.name": "sink_a", "object.serial": "31"}}},
+        {"id": 32, "info": {"props": {"node.name": "sink_b", "object.serial": "32"}}},
+    ]
+    if links is None:
+        links = [
+            {
+                "type": "PipeWire:Interface:Link",
+                "info": {"state": "active", "output-node-id": 21, "input-node-id": 31},
+            },
+            {
+                "type": "PipeWire:Interface:Link",
+                "info": {"state": "active", "output-node-id": 21, "input-node-id": 32},
+            },
+        ]
+    graph.extend(links)
+    return {
+        "sinks": sinks,
+        "sink-inputs": inputs,
+        "pw-dump": json.dumps(graph),
+        "pw-top": pw_top,
+        "default": "sink_a\n",
+        "bluetooth": "Device AA:BB:CC:DD:EE:FF Phone\n",
+    }
 
 
-def test_collector_sanitizes_source_and_topology() -> None:
-    """Collect source, link, connectivity, sink, and error aggregates."""
-    snapshot = BluetoothSnapshotCollector(_completed).snapshot()
+def _runner(payloads: dict[str, str]):
+    """Return a fixed fake runner for the collector's allowlisted commands."""
+
+    def run(args: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        """Return one sanitized fixture by command suffix."""
+        if args[0] == "/usr/bin/pactl" and args[-1] == "sinks":
+            output = payloads["sinks"]
+        elif args[0] == "/usr/bin/pactl" and args[-1] == "sink-inputs":
+            output = payloads["sink-inputs"]
+        elif args[0] == "/usr/bin/pw-dump":
+            output = payloads["pw-dump"]
+        elif args[0] == "/usr/bin/pw-top":
+            output = payloads["pw-top"]
+        elif args[0] == "/usr/bin/bluetoothctl":
+            output = payloads["bluetooth"]
+        else:
+            output = payloads["default"]
+        return subprocess.CompletedProcess(args, 0, stdout=output, stderr="")
+
+    return run
+
+
+def test_collector_verifies_exact_active_destination_links() -> None:
+    """Count only active links from the exact source to selected sinks."""
+    snapshot = BluetoothSnapshotCollector(_runner(_payloads())).snapshot(
+        "phone-dual", ("Output A", "Output B")
+    )
 
     assert snapshot.source_count == 1
     assert snapshot.source_identity == (12, "77")
-    assert snapshot.source_links == 1
-    assert snapshot.source_link_errors == 2
-    assert snapshot.connected_bluetooth == 1
-    assert snapshot.running_sinks == 1
+    assert snapshot.active_destination_links == 2
+    assert snapshot.topology_verified is True
+    assert snapshot.error_counter == 3
 
 
-def test_collector_rejects_malformed_json() -> None:
-    """Reject malformed read-only output instead of returning empty data."""
+def test_local_case_requires_explicit_outputs_without_bluetooth_source() -> None:
+    """Validate a local dual topology without inventing a Bluetooth source."""
+    payloads = _payloads(source=False)
+    runner = _runner(payloads)
+    snapshot = BluetoothSnapshotCollector(runner).snapshot("local-dual", ("Output A", "Output B"))
 
-    def broken(args: list[str], **_: object) -> subprocess.CompletedProcess[str]:
-        """Return malformed JSON for a fake pactl call."""
-        return subprocess.CompletedProcess(args, 0, stdout="not-json", stderr="")
+    assert snapshot.source_count == 0
+    assert snapshot.source_identity is None
+    assert snapshot.topology_verified is True
+
+
+def test_inactive_or_wrong_destination_links_are_unverified() -> None:
+    """Reject links that are inactive or terminate outside selected sinks."""
+    links = [
+        {
+            "type": "PipeWire:Interface:Link",
+            "info": {"state": "negotiating", "output-node-id": 21, "input-node-id": 31},
+        },
+        {
+            "type": "PipeWire:Interface:Link",
+            "info": {"state": "active", "output-node-id": 21, "input-node-id": 99},
+        },
+    ]
+    snapshot = BluetoothSnapshotCollector(_runner(_payloads(links=links))).snapshot(
+        "phone-dual", ("Output A", "Output B")
+    )
+
+    assert snapshot.active_destination_links == 0
+    assert snapshot.topology_verified is False
+    assert snapshot.topology_unknown_reason is not None
+
+
+def test_missing_pw_top_counter_is_unknown_not_zero() -> None:
+    """Do not turn missing pw-top coverage into a false zero-error result."""
+    snapshot = BluetoothSnapshotCollector(_runner(_payloads(pw_top="ID ERR\n21 2\n"))).snapshot(
+        "phone-dual", ("Output A", "Output B")
+    )
+
+    assert snapshot.error_counter is None
+    assert snapshot.error_identity is None
+
+
+def test_invalid_case_or_destination_selection_fails_closed() -> None:
+    """Reject arbitrary labels and wrong destination counts before collection."""
+    collector = BluetoothSnapshotCollector(_runner(_payloads()))
 
     with pytest.raises(DiagnosticError):
-        BluetoothSnapshotCollector(broken).snapshot()
+        collector.snapshot("arbitrary", ("Output A",))
+    with pytest.raises(DiagnosticError):
+        collector.snapshot("phone-dual", ("Output A",))
 
 
-def test_collector_marks_missing_source_serial_as_unknown() -> None:
-    """Do not claim identity stability when the graph identity is incomplete."""
-
-    def missing_serial(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-        """Return the normal fixture without its source serial."""
-        result = _completed(args, **kwargs)
-        if args[0] == "/usr/bin/pactl" and args[-1] == "sink-inputs":
-            payload = json.loads(result.stdout)
-            del payload[0]["properties"]["object.serial"]
-            result = subprocess.CompletedProcess(args, 0, json.dumps(payload), "")
-        return result
-
-    snapshot = BluetoothSnapshotCollector(missing_serial).snapshot()
-
-    assert snapshot.source_count == 1
-    assert snapshot.source_identity is None
-
-
-def test_summary_counts_disappearance_and_changes() -> None:
-    """Count source disappearance, target/topology changes, and defaults."""
-    first = StabilitySnapshot(1, (1, "a"), "one", 2, 1, 2, 2, "default")
-    second = StabilitySnapshot(0, None, None, 0, 3, 1, 1, "default")
+def test_summary_reports_positive_delta_only_with_full_coverage() -> None:
+    """Correlate counters by stable identity and mark incomplete coverage."""
+    first = StabilitySnapshot(1, (1, "a"), "one", 2, True, None, 2, 2, "default", (1, "a"), 2)
+    second = StabilitySnapshot(1, (1, "a"), "one", 2, True, None, 2, 2, "default", (1, "a"), 5)
     summary = summarize("phone-dual", [first, second], 90.0)
 
-    assert summary.source_disappearance_events == 1
-    assert summary.source_identity_changes == 0
-    assert summary.target_changes == 0
-    assert summary.topology_changes == 1
-    assert summary.source_link_error_delta == 2
-    assert summary.default_changed is False
+    assert summary.error_delta == 3
+    assert summary.error_coverage is True
+    assert summary.topology_changes == 0
+
+    unknown = StabilitySnapshot(1, (1, "a"), "one", 2, True, None, 2, 2, "default", None, None)
+    incomplete = summarize("phone-dual", [first, unknown], 90.0)
+    assert incomplete.error_delta is None
+    assert incomplete.error_coverage is False
+
+    reset = StabilitySnapshot(1, (1, "a"), "one", 2, True, None, 2, 2, "default", (1, "a"), 1)
+    reset_summary = summarize("phone-dual", [first, reset], 90.0)
+    assert reset_summary.error_delta is None
+    assert reset_summary.error_coverage is False
 
 
 def test_summary_requires_samples() -> None:

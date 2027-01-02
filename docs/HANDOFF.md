@@ -957,3 +957,19 @@ Run cases separately, label them externally, and compare aggregate output only.
 Do not infer RF cause, synchronization, or continuity from this tool. If the
 collector cannot expose an xrun/error counter, record that limitation rather
 than treating zero as proof of clean audio.
+
+### F04-002 audit corrections
+
+The diagnostic now accepts only the four named cases (`local-dual`,
+`phone-internal`, `phone-sony`, `phone-dual`) and requires the corresponding
+explicit destination count. It validates exact selected sink descriptions,
+PipeWire node identities, active link state, and destination node IDs; global
+RUNNING-sink and connected-device counts remain context only. A missing,
+ambiguous, inactive, or wrong-destination topology is reported as unverified.
+
+`pw-top -b -n 1` is sampled read-only. ERR values are correlated to current
+`pw-dump` node IDs plus `object.serial`; positive consecutive deltas are added
+only while that identity remains stable. Missing coverage, identity changes, or
+counter resets produce `error_delta=null` and `error_coverage=false`, never a
+synthetic zero. The tool distinguishes source disappearance from an ambiguous
+or unverified source and emits no runtime names, addresses, IDs, or raw output.

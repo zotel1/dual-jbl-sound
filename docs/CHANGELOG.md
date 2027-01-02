@@ -470,3 +470,12 @@ hardware changes are involved.
   and phone-to-dual cases. It explicitly treats decoder silence padding as a
   limitation and does not infer RF cause, synchronization, or continuity from
   zero counters.
+
+## Unreleased — DJ-F04-002 diagnostic audit hardening
+
+- Closed the diagnostic case vocabulary and required explicit destinations.
+- Topology now requires active links to the selected PipeWire destination node
+  IDs; generic connected/RUNNING counts are retained only as context.
+- Replaced synthetic error zeros with read-only `pw-top` ERR sampling correlated
+  to current `pw-dump` node IDs and serials. Missing, reset, or changed
+  coverage is reported as unknown.

@@ -861,3 +861,18 @@ default-sink changes. It never changes routes, defaults, Bluetooth state, or
 configuration and retains no audio or private identifiers. Zero observed error
 counters are not proof of continuity because PipeWire's Bluetooth source can
 pad short decoded buffers with silence.
+
+### F04-002 diagnostic audit boundary
+
+The collector's case labels are closed: `local-dual`, `phone-internal`,
+`phone-sony`, and `phone-dual`. Each case requires explicit destination
+selection and validates active links against the selected PipeWire destination
+node IDs; connected-device and RUNNING-sink counts are context, not endpoint
+proof. Missing/ambiguous sources, inactive or wrong-destination links, identity
+reuse, and incomplete topology are reported as unverified.
+
+`pw-top -b -n 1` ERR counters are correlated to the current `pw-dump` node ID
+and `object.serial`. Only positive deltas across consecutive identical
+identities are aggregated. Missing coverage, reset counters, or changed
+identity yields `error_delta=null` and `error_coverage=false`; the diagnostic
+never converts absent telemetry into zero.

@@ -541,3 +541,7 @@ hardware changes are involved.
   validation.
 - Missing or ambiguous observations fail closed and route cleanup remains
   delegated to the current F04-006 owned session; no host integration was run.
+
+- Added pure raw snapshot parsing for the exact BlueZ Device/transport and
+  PipeWire Device/node/port/link join; malformed or ambiguous graph data fails
+  closed without host mutation.

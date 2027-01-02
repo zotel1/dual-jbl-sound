@@ -321,3 +321,11 @@ one Device object and compare `api.bluez5.path` with the selected Device1
 path. Transport pointers are not D-Bus paths. UUID is context only because
 PipeWire swaps local/remote profile meaning. `ConnectProfile`, `move-sink-input`,
 auto-reconnect, and fallback changes are outside this unit.
+
+**Raw snapshot boundary:** parse ObjectManager and pw-dump shapes before
+creating domain observations. Require one connected Device1, one local 110b
+transport, the unique `node.device.id` -> bluez Device -> `api.bluez5.path`
+join, exact source/sink identities, typed distinct FL/FR ports, and two active
+links. Unknown link state or any ambiguity is invalid. This remains a pure
+parser; real WirePlumber autorouting must be proven in a private integration
+before physical claims.

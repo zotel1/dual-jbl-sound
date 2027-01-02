@@ -1176,3 +1176,21 @@ and delegates cleanup only through the current owned session token. Tests use
 synthetic providers and exact graph fixtures. No host PipeWire, BlueZ, route,
 network, or hardware integration was run; no fail-closed claim is made for
 WirePlumber autorouting until F04-008 supplies a private integration test.
+
+### F04-007 raw snapshot parser
+
+Added `src/dual_jbl_sound/bluetooth_input_snapshot.py`, a pure parser and
+raw-reader adapter. It requires a connected selected Device1, exactly one
+MediaTransport1 whose local UUID is 110b, and a fresh pw-dump-shaped graph.
+The graph join is `node.device.id` -> one Device with `device.api=bluez5` and
+`api.bluez5.path` equal to the selected Device1 path. It then requires one
+`Stream/Output/Audio` node with `a2dp-source`, typed node/object identities,
+the trusted owned sink name/id/serial, distinct FL/FR ports, and exactly two
+links whose observed state is `active`. Duplicate nodes, ports, missing or
+stale joins, inactive/unknown links, and extra destinations are rejected.
+
+This parser is exercised with raw-shaped synthetic fixtures and never runs a
+host command. A private PipeWire/WirePlumber integration was not run, so
+WirePlumber autorouting and physical Bluetooth fail-closed behavior remain
+unverified. The future reader must preserve the same join and never compare a
+BlueZ transport pointer to a D-Bus path.

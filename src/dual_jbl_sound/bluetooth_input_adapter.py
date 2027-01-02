@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 from dual_jbl_sound.bluetooth_input import (
@@ -27,10 +27,10 @@ class BluetoothInputAdapterError(RuntimeError):
 class BlueZTransportRecord:
     """Represent one allowlisted MediaTransport1 record from an injected reader."""
 
-    device_path: str
-    transport_path: str
-    uuid: str
-    state: str
+    device_path: str = field(repr=False)
+    transport_path: str = field(repr=False)
+    uuid: str = field(repr=False)
+    state: str = field(repr=False)
 
     def __post_init__(self) -> None:
         """Validate transport identity fields without exposing them publicly."""
@@ -54,19 +54,19 @@ class BlueZTransportReader(Protocol):
 class PipeWireSourceRecord:
     """Represent one exact source stream and route graph snapshot."""
 
-    device_path: str
-    stream_name: str
-    node_id: int
-    object_serial: int
-    media_class: str
-    bluez_profile: str
-    target_identity: str
-    route_token: str
-    active: bool
-    route_active: bool
-    stream_ports: tuple[int, int]
-    sink_ports: tuple[int, int]
-    links: tuple[tuple[int, int], ...]
+    device_path: str = field(repr=False)
+    stream_name: str = field(repr=False)
+    node_id: int = field(repr=False)
+    object_serial: int = field(repr=False)
+    media_class: str = field(repr=False)
+    bluez_profile: str = field(repr=False)
+    target_identity: str = field(repr=False)
+    route_token: str = field(repr=False)
+    active: bool = field(repr=False)
+    route_active: bool = field(repr=False)
+    stream_ports: tuple[int, int] = field(repr=False)
+    sink_ports: tuple[int, int] = field(repr=False)
+    links: tuple[tuple[int, int], ...] = field(repr=False)
 
     def __post_init__(self) -> None:
         """Validate the graph snapshot shape and numeric port identities."""
@@ -130,15 +130,15 @@ class BluetoothInputAdapter:
 
     def read(self, selection: BluetoothInputSelection) -> BluetoothInputObservation | None:
         """Read one exact source observation or return none for absence/ambiguity."""
-        if (
-            selection.device_path == ""
-            or selection.target_identity != self._target.sink_name
-            or selection.route_token != self._target.route_handle
-        ):
-            return None
-        if not self._route_validator(self._target):
-            return None
         try:
+            if (
+                selection.device_path == ""
+                or selection.target_identity != self._target.sink_name
+                or selection.route_token != self._target.route_handle
+            ):
+                return None
+            if not self._route_validator(self._target):
+                return None
             transports = self._bluez.read(selection.device_path)
             if len(transports) != 1:
                 return None
@@ -147,6 +147,8 @@ class BluetoothInputAdapter:
                 return None
             source = self._pipewire.read(self._target, self._stream_name)
             if source is None or not self._valid_graph(selection, transport, source):
+                return None
+            if not self._route_validator(self._target):
                 return None
             return BluetoothInputObservation(
                 selection.device_selector,

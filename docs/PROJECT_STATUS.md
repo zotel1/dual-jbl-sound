@@ -996,3 +996,13 @@ For the future real reader, join `node.device.id` to the unique PipeWire
 Device and compare `api.bluez5.path` with the selected Device1 path. Do not
 compare a transport pointer with a D-Bus path; do not infer source direction
 from UUID alone.
+
+### F04-007 raw snapshot parser
+
+The adapter now includes a pure raw parser for ObjectManager-shaped BlueZ and
+pw-dump-shaped PipeWire data. It verifies connected Device1, one local UUID
+110b transport, `node.device.id` to unique bluez Device/path join, source
+class/profile, typed node/object IDs, trusted sink name/id/serial, distinct
+FL/FR ports, and exactly two active links. Raw fixtures and coordinator tests
+pass; no host or private PipeWire integration was run, so real WirePlumber
+autorouting remains unverified.

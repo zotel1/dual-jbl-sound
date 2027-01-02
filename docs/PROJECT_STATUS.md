@@ -880,3 +880,38 @@ and `object.serial`. Only positive deltas across consecutive identical
 identities are aggregated. Missing coverage, reset counters, or changed
 identity yields `error_delta=null` and `error_coverage=false`; the diagnostic
 never converts absent telemetry into zero.
+
+## DJ-F04-003 Bluetooth stability findings
+
+The owner-authorized physical comparison used the original production
+`module-combine-sink` route and left BlueZ 5.84 unchanged. No recordings, raw
+logs, MACs, song metadata, or private identifiers were retained.
+
+- `phone-internal`: one iPhone A2DP source to ALSA with no headphone sinks
+  connected; 90.528 seconds, 144 snapshots, stable identity/target/default,
+  direct topology verified on every sample, one connected device, one RUNNING
+  sink, ERR coverage true and delta 0. The owner reported no interruption.
+- `phone-dual`: exact phone source, two active links to the owned combine sink,
+  both A2DP sinks RUNNING, three connected devices; 90.16 seconds, 108 valid
+  snapshots, ERR coverage true and delta 0, cleanup/restoration/default checks
+  passed. The owner heard interference and near-cuts after both outputs became
+  audible, with moments perceived as aligned.
+- `local-dual`: the phone disconnected and a local stream used the same combine
+  route; 90.65 seconds, 108 valid snapshots, ERR coverage true and delta 0,
+  cleanup/restoration/default checks passed. The owner perceived both outputs
+  with very little loss, much better than phone-dual.
+
+The comparison suggests a difference in the phone-plus-two-Bluetooth-output
+load, but does not establish RF, hardware, codec, BlueZ, PipeWire scheduling,
+saturation, or another exclusive cause. It is not an acoustic synchronization
+measurement, and zero ERR delta cannot exclude silence padding or missing
+packets.
+
+### F04-004 next step proposal
+
+Keep the next investigation read-only or private-session-only: correlate exact
+transport/source state, graph changes, `pw-top` counters, and decoder-buffer
+telemetry available in PipeWire 1.4.2; compare local and phone paths using the
+same aggregate protocol; and validate any quantum/buffering hypothesis in an
+isolated virtual session before another physical trial. Do not change BlueZ,
+Wi-Fi, codecs, system configuration, or increase buffers without evidence.

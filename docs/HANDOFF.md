@@ -978,3 +978,44 @@ only while that identity remains stable. Missing coverage, identity changes, or
 counter resets produce `error_delta=null` and `error_coverage=false`, never a
 synthetic zero. The tool distinguishes source disappearance from an ambiguous
 or unverified source and emits no runtime names, addresses, IDs, or raw output.
+
+## DJ-F04-003 Bluetooth stability findings
+
+Dot completed the owner-authorized physical comparison on the original product
+combine route. BlueZ 5.84 remains unchanged. No audio was recorded, and no MAC,
+raw logs, song metadata, or private identifiers are retained here.
+
+- **phone-internal:** one iPhone A2DP source, no headphone Bluetooth sinks
+  connected, and one ALSA output. The read-only collector ran 90.528 seconds
+  with 144 snapshots: one connected device, one RUNNING sink, stable source
+  identity/target/default, verified direct topology on every sample, and ERR
+  coverage with delta 0. The owner reported uninterrupted playback.
+- **phone-dual:** one exact phone source, the original mono combine route, two
+  active links to the owned combine sink, both A2DP sinks RUNNING, and three
+  Bluetooth devices connected. Over 90.16 seconds and 108 snapshots, source,
+  target, sink identities, default, cleanup, and restoration stayed valid; ERR
+  coverage was complete with delta 0. The owner heard Sony first, then both
+  outputs with interference and near-cuts, with moments perceived as aligned.
+- **local-dual:** with the phone disconnected, one local stream was moved
+  temporarily through the same mono combine route to both outputs. Over 90.65
+  seconds and 108 snapshots, ownership, active route links, cleanup,
+  restoration, and default preservation stayed valid; ERR coverage was complete
+  with delta 0. The owner heard both outputs with very little perceived loss,
+  substantially better than phone-dual. This is not an acoustic measurement.
+
+These observations support a difference between the local source path and the
+phone-plus-two-Bluetooth-output load, but do not prove RF, controller, codec,
+BlueZ, PipeWire scheduling, saturation, or any single causal mechanism. The
+reported cuts were not timed or acoustically measured. Zero ERR delta does not
+exclude decoder silence padding or missing packets.
+
+### F04-004 proposed next investigation
+
+Do not increase buffers blindly or change BlueZ, Wi-Fi, codecs, or system
+configuration. The next unit should remain read-only or private-session-only:
+correlate exact source/transport state, graph changes, `pw-top` counters, and
+valid decoder-buffer telemetry where PipeWire 1.4.2 actually exposes it;
+compare the local and phone paths with the same aggregate protocol; and use
+isolated virtual tests for any private quantum/buffering hypothesis before
+considering another physical trial. It must separate jitter mitigation from
+packet loss and retain the current fail-closed ownership/cleanup rules.

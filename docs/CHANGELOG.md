@@ -482,3 +482,15 @@ hardware changes are involved.
 - Replaced synthetic error zeros with read-only `pw-top` ERR sampling correlated
   to current `pw-dump` node IDs and serials. Missing, reset, or changed
   coverage is reported as unknown.
+
+## Unreleased — DJ-F04-003 Bluetooth stability findings
+
+- Recorded owner-authorized 90-second controls for phone-to-internal, phone-to-
+  dual, and local-to-dual paths using the original combine route. Ownership,
+  cleanup, default preservation, and aggregate ERR coverage were verified.
+- Phone-internal was reported uninterrupted; phone-dual had interference and
+  near-cuts; local-dual was substantially better by owner report. These are
+  observations, not acoustic measurements or causal proof.
+- Proposed F04-004 as a read-only/private-session investigation of transport,
+  graph, counters, and version-supported decoder buffering. No blind buffer or
+  system/BlueZ/Wi-Fi/codec change is authorized.

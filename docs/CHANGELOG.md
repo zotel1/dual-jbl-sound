@@ -520,3 +520,13 @@ hardware changes are involved.
 - Proposed F04-006 as an explicit loss/waiting/manual-recovery design. No
   Bluetooth settings, routes, codecs, BlueZ version, or system configuration
   were changed.
+
+## Unreleased — DJ-F04-006 Bluetooth input session
+
+- Added a pure, tested Bluetooth input lifecycle contract with explicit
+  generation/nonce selection, exact transport/stream ownership correlation,
+  fail-closed loss handling, and bounded manual recovery semantics.
+- Both A2DP UUID contexts are accepted as context; source direction requires
+  the explicit PipeWire A2DP source stream observation.
+- No Bluetooth, PipeWire, route, system, network, or hardware state was
+  changed; adapter/session integration remains a separate next unit.

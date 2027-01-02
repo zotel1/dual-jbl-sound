@@ -957,3 +957,17 @@ These observations do not prove RF, packet loss, synchronization, or hardware
 fault. F04-006 should design explicit loss detection and manual recovery with
 non-reusable transport identity; it must not auto-reconnect or adopt another
 source.
+
+## DJ-F04-006 Bluetooth input session
+
+Implemented the pure internal contract at
+`src/dual_jbl_sound/bluetooth_input.py`. The state machine is
+`waiting`/`active`/`lost`/`stopped`, uses a new generation and nonce for every
+manual selection, correlates exact in-memory transport and PipeWire stream
+identity, and invokes only an injected owned-route cleanup callback on loss.
+It accepts both A2DP UUID contexts but requires an explicit PipeWire
+`Stream/Output/Audio` `a2dp-source` observation. It ignores stale callbacks,
+rejects source identity reuse, and never reconnects, adopts a replacement
+stream, moves a foreign stream, or changes system state. Adapter/session
+integration and virtual verification remain F04-007; no physical validation
+was performed.

@@ -1112,3 +1112,29 @@ separate mutually exclusive entry paths. Potential software work is limited
 to controlled recovery and route-local settings proven on this Debian/BlueZ
 version; it must not claim to recover lost packets or introduce global codec,
 Wi-Fi, BlueZ, or quantum changes without versioned evidence.
+
+## DJ-F04-006 Bluetooth input session contract
+
+Implemented a pure, infrastructure-independent session state machine in
+`src/dual_jbl_sound/bluetooth_input.py`. It exposes `waiting`, `active`,
+`lost`, and `stopped` states and accepts only fresh observations that match
+the explicit device selector, an A2DP transport UUID, exact in-memory
+Device1/MediaTransport1 identity, PipeWire object serial and node identity,
+owned route token, exact target identity, active transport/stream, and session
+ownership. Both A2DP UUID contexts are accepted; direction comes from the
+explicit PipeWire `a2dp-source` stream observation, not UUID inference.
+
+A new selection receives a new generation and nonce. A stale callback is
+ignored; a previously used source identity cannot activate a later selection.
+Loss or ownership mismatch stops only the injected owned-route callback and
+never adopts a replacement stream. Cleanup failure remains `lost` and is
+surfaced as a typed error until an explicit retry succeeds. The module does
+not connect, move, reconnect, persist, or log Bluetooth/PipeWire identities;
+it is ready for the private adapter/session bridge planned for F04-007.
+
+The contract is based on the read-only BlueZ 5.84 `MediaTransport1` and
+`Device1` interfaces and PipeWire 1.4.2's dynamic Bluetooth source behavior:
+<https://github.com/bluez/bluez/blob/5.84/doc/org.bluez.MediaTransport.rst>,
+<https://github.com/bluez/bluez/blob/5.84/doc/org.bluez.Device.rst>, and
+<https://github.com/PipeWire/pipewire/blob/1.4.2/spa/plugins/bluez5/bluez5-device.c>.
+No physical or system integration was performed in this unit.

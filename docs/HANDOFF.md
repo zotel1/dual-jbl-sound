@@ -962,10 +962,15 @@ than treating zero as proof of clean audio.
 
 The diagnostic now accepts only the four named cases (`local-dual`,
 `phone-internal`, `phone-sony`, `phone-dual`) and requires the corresponding
-explicit destination count. It validates exact selected sink descriptions,
+explicit destination count. It validates unique selected sink descriptions,
 PipeWire node identities, active link state, and destination node IDs; global
-RUNNING-sink and connected-device counts remain context only. A missing,
-ambiguous, inactive, or wrong-destination topology is reported as unverified.
+RUNNING-sink and connected-device counts remain context only. Two links to one
+sink do not count as dual coverage. Direct exact source-to-one-sink topology
+can be verified for the single-output cases; the combine path's intermediate
+owned node is not proven by this read-only collector, so `local-dual` and
+`phone-dual` remain endpoint-coverage observations rather than end-to-end
+verification. Missing, ambiguous, inactive, or wrong-destination topology is
+reported as unverified.
 
 `pw-top -b -n 1` is sampled read-only. ERR values are correlated to current
 `pw-dump` node IDs plus `object.serial`; positive consecutive deltas are added

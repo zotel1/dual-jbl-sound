@@ -26,14 +26,13 @@ class StabilitySnapshot:
     source_count: int
     source_identity: tuple[Any, ...] | None
     source_target: str | None
-    active_destination_links: int
+    active_destination_count: int
     topology_verified: bool
     topology_unknown_reason: str | None
     connected_bluetooth: int
     running_sinks: int
     default_sink: str | None
-    error_identity: tuple[Any, ...] | None
-    error_counter: int | None
+    error_counters: tuple[tuple[tuple[Any, ...], int], ...] | None
 
 
 @dataclass(frozen=True)
@@ -45,6 +44,7 @@ class StabilitySummary:
     source_present_samples: int
     source_disappearance_events: int
     source_identity_changes: int
+    source_ambiguous_samples: int
     target_changes: int
     topology_changes: int
     topology_verified_samples: int
@@ -53,6 +53,8 @@ class StabilitySummary:
     connected_max: int
     running_sink_min: int
     running_sink_max: int
+    destination_coverage_min: int
+    destination_coverage_max: int
     error_delta: int | None
     error_coverage: bool
     default_changed: bool
@@ -179,19 +181,30 @@ class BluetoothSnapshotCollector:
         connected = _connected_count(
             run_command(["/usr/bin/bluetoothctl", "devices", "Connected"], self._runner)
         )
-        sink_names = {
-            row.get("description"): row.get("name")
-            for row in sinks
-            if isinstance(row.get("description"), str) and isinstance(row.get("name"), str)
-        }
-        destination_names = tuple(sink_names.get(item) for item in selected)
-        destination_ids = {
-            row.get("id")
+        destination_rows = [row for row in sinks if row.get("description") in selected]
+        descriptions = [row.get("description") for row in destination_rows]
+        if len(destination_rows) != len(selected) or set(descriptions) != set(selected):
+            raise DiagnosticError("selected destination is absent or ambiguous")
+        destination_names = tuple(row.get("name") for row in destination_rows)
+        if any(not isinstance(item, str) for item in destination_names) or len(
+            set(destination_names)
+        ) != len(selected):
+            raise DiagnosticError("selected destination identity is absent or duplicated")
+        destination_nodes = [
+            row
             for row in graph
             if _props(row).get("node.name") in destination_names and type(row.get("id")) is int
+        ]
+        if len(destination_nodes) != len(selected) or len(
+            {row["id"] for row in destination_nodes}
+        ) != len(selected):
+            raise DiagnosticError("selected destination node is absent or duplicated")
+        destination_ids = {row["id"] for row in destination_nodes}
+        sink_names_by_index = {
+            row.get("index"): row.get("name")
+            for row in sinks
+            if type(row.get("index")) is int and isinstance(row.get("name"), str)
         }
-        if len(destination_ids) != len(selected) or any(item is None for item in destination_names):
-            raise DiagnosticError("selected destination is absent or ambiguous")
         sources = [
             row
             for row in inputs
@@ -210,13 +223,17 @@ class BluetoothSnapshotCollector:
             else None
         )
         source_target = (
-            str(source.get("sink")) if source and source.get("sink") is not None else None
+            sink_names_by_index.get(source.get("sink"))
+            if source and source.get("sink") is not None
+            else None
         )
         source_node_ids = {
             row.get("id")
             for row in graph
             if _props(row).get("api.bluez5.profile") == "a2dp-source"
             and _props(row).get("media.class") in {"Stream/Output/Audio", "Audio/Source"}
+            and source_serial is not None
+            and str(_props(row).get("object.serial")) == str(source_serial)
             and type(row.get("id")) is int
         }
         source_node_id = next(iter(source_node_ids), None) if len(source_node_ids) == 1 else None
@@ -226,47 +243,63 @@ class BluetoothSnapshotCollector:
             if row.get("type") == "PipeWire:Interface:Link"
             and row.get("info", {}).get("state") == "active"
         ]
-        active_destination_links = sum(
-            row.get("info", {}).get("input-node-id") in destination_ids
+        active_destination_ids = {
+            row.get("info", {}).get("input-node-id")
+            for row in active_links
+            if row.get("info", {}).get("input-node-id") in destination_ids
             and (
-                source_node_id is None
-                or row.get("info", {}).get("output-node-id") == source_node_id
-                or case == "phone-dual"
+                case == "local-dual" or row.get("info", {}).get("output-node-id") == source_node_id
             )
+        }
+        active_destination_count = len(active_destination_ids)
+        direct_source_links = sum(
+            row.get("info", {}).get("output-node-id") == source_node_id
+            and row.get("info", {}).get("input-node-id") in destination_ids
             for row in active_links
         )
-        expected_links = len(selected)
-        topology_verified = source_node_id is not None or case == "local-dual"
-        topology_verified = topology_verified and active_destination_links >= expected_links
-        reason = None if topology_verified else "source-or-active-destination-link-unverified"
+        selected_target = destination_names[0] if len(destination_names) == 1 else None
+        target_matches = (
+            source_target == selected_target if selected_target else source_target is not None
+        )
+        topology_verified = (
+            case in {"phone-internal", "phone-sony"}
+            and source_node_id is not None
+            and target_matches
+            and active_destination_count == 1
+            and direct_source_links >= 2
+        )
+        reason = None if topology_verified else "exact-end-to-end-topology-unverified"
         pw_top = run_command(["/usr/bin/pw-top", "-b", "-n", "1"], self._runner)
         counters = _pw_top_errors(pw_top, graph)
         tracked_rows = [row for row in graph if row.get("id") in source_node_ids | destination_ids]
-        error_identity = None
-        error_counter = None
+        error_counters = None
         if (
             counters is not None
             and tracked_rows
             and all(row.get("id") in counters for row in tracked_rows)
         ):
-            error_identity = tuple(
-                sorted((row.get("id"), _props(row).get("object.serial")) for row in tracked_rows)
+            error_counters = tuple(
+                sorted(
+                    (
+                        (row.get("id"), _props(row).get("object.serial")),
+                        counters[row["id"]],
+                    )
+                    for row in tracked_rows
+                )
             )
-            error_counter = sum(counters[row["id"]] for row in tracked_rows)
         default = run_command(["/usr/bin/pactl", "get-default-sink"], self._runner).strip()
         running = sum(row.get("state") == "RUNNING" for row in sinks)
         return StabilitySnapshot(
             source_count=len(sources),
             source_identity=source_identity,
             source_target=source_target,
-            active_destination_links=active_destination_links,
+            active_destination_count=active_destination_count,
             topology_verified=topology_verified,
             topology_unknown_reason=reason,
             connected_bluetooth=connected,
             running_sinks=running,
             default_sink=default or None,
-            error_identity=error_identity,
-            error_counter=error_counter,
+            error_counters=error_counters,
         )
 
 
@@ -282,23 +315,23 @@ def summarize(
     identities = [item.source_identity for item in snapshots]
     targets = [item.source_target for item in snapshots]
     topologies = [
-        (item.active_destination_links, item.topology_verified, item.topology_unknown_reason)
+        (item.active_destination_count, item.topology_verified, item.topology_unknown_reason)
         for item in snapshots
     ]
-    known_counters = [
-        (item.error_identity, item.error_counter)
-        for item in snapshots
-        if item.error_identity is not None and item.error_counter is not None
-    ]
+    known_counters = [item.error_counters for item in snapshots if item.error_counters is not None]
     error_delta = None
-    error_coverage = len(known_counters) == len(snapshots) and bool(known_counters)
+    error_coverage = len(known_counters) == len(snapshots) and len(snapshots) >= 2
     if error_coverage:
         deltas: list[int] = []
         for previous, current in zip(known_counters, known_counters[1:], strict=False):
-            if current[0] != previous[0] or current[1] < previous[1]:
+            previous_map = dict(previous)
+            current_map = dict(current)
+            if previous_map.keys() != current_map.keys() or any(
+                current_map[key] < previous_map[key] for key in previous_map
+            ):
                 error_coverage = False
                 break
-            deltas.append(current[1] - previous[1])
+            deltas.append(sum(current_map[key] - previous_map[key] for key in previous_map))
         if error_coverage:
             error_delta = sum(deltas)
     return StabilitySummary(
@@ -310,6 +343,7 @@ def summarize(
             for previous, current in zip(present, present[1:], strict=False)
         ),
         source_identity_changes=_consecutive_changes(identities),
+        source_ambiguous_samples=sum(item.source_count > 1 for item in snapshots),
         target_changes=_consecutive_changes(targets),
         topology_changes=_consecutive_changes(topologies),
         topology_verified_samples=sum(item.topology_verified for item in snapshots),
@@ -318,6 +352,8 @@ def summarize(
         connected_max=max(item.connected_bluetooth for item in snapshots),
         running_sink_min=min(item.running_sinks for item in snapshots),
         running_sink_max=max(item.running_sinks for item in snapshots),
+        destination_coverage_min=min(item.active_destination_count for item in snapshots),
+        destination_coverage_max=max(item.active_destination_count for item in snapshots),
         error_delta=error_delta,
         error_coverage=error_coverage,
         default_changed=len({item.default_sink for item in snapshots}) > 1,

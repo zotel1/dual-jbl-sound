@@ -867,9 +867,13 @@ pad short decoded buffers with silence.
 The collector's case labels are closed: `local-dual`, `phone-internal`,
 `phone-sony`, and `phone-dual`. Each case requires explicit destination
 selection and validates active links against the selected PipeWire destination
-node IDs; connected-device and RUNNING-sink counts are context, not endpoint
-proof. Missing/ambiguous sources, inactive or wrong-destination links, identity
-reuse, and incomplete topology are reported as unverified.
+node IDs; two links to one destination do not count as dual coverage.
+Connected-device and RUNNING-sink counts are context, not endpoint proof.
+Direct exact source-to-one-sink topology can be verified for the single-output
+cases; the collector does not claim the intermediate owned combine node for
+dual cases, so those remain endpoint-coverage observations. Missing/ambiguous
+sources, inactive or wrong-destination links, identity reuse, and incomplete
+topology are reported as unverified.
 
 `pw-top -b -n 1` ERR counters are correlated to the current `pw-dump` node ID
 and `object.serial`. Only positive deltas across consecutive identical

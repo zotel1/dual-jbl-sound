@@ -475,7 +475,10 @@ hardware changes are involved.
 
 - Closed the diagnostic case vocabulary and required explicit destinations.
 - Topology now requires active links to the selected PipeWire destination node
-  IDs; generic connected/RUNNING counts are retained only as context.
+  IDs; two links to one sink do not count as dual coverage. Generic
+  connected/RUNNING counts are retained only as context, and dual combine
+  cases remain endpoint-coverage observations when the intermediate owned node
+  is not proven by the collector.
 - Replaced synthetic error zeros with read-only `pw-top` ERR sampling correlated
   to current `pw-dump` node IDs and serials. Missing, reset, or changed
   coverage is reported as unknown.

@@ -840,3 +840,43 @@ general pair of A2DP outputs. Android documents simultaneous multi-device
 routing as a privileged-app capability. The product therefore keeps the
 Debian Bluetooth-ingress path as the practical F04 direction; mobile APIs do
 not provide a universal unprivileged replacement.
+
+## DJ-F04-002 explicit input architecture and diagnostics
+
+The requested input choice is modeled as three mutually exclusive session
+modes: local Debian playback, Bluetooth phone ingress, or experimental AirPlay.
+There is no automatic switching, UI, or API selector in this unit. A selected
+mode must not adopt another mode's stream; the existing dual engine remains the
+single routing implementation. Bluetooth stability is viable at the transport
+level but still has intermittent-cut evidence, while AirPlay remains
+experimental.
+
+A read-only, aggregate-only diagnostic is implemented at
+`tools/bluetooth_stability_diagnostics.py`. It uses injected fixed-command
+snapshots in tests and can later compare 90--120 second owner-run cases:
+`local-dual`, `phone-internal`, `phone-sony`, and `phone-dual`. It measures
+source presence and identity stability, source target/topology changes,
+connected-device and RUNNING-sink ranges, exposed error-counter deltas, and
+default-sink changes. It never changes routes, defaults, Bluetooth state, or
+configuration and retains no audio or private identifiers. Zero observed error
+counters are not proof of continuity because PipeWire's Bluetooth source can
+pad short decoded buffers with silence.
+
+### F04-002 diagnostic audit boundary
+
+The collector's case labels are closed: `local-dual`, `phone-internal`,
+`phone-sony`, and `phone-dual`. Each case requires explicit destination
+selection and validates active links against the selected PipeWire destination
+node IDs; two links to one destination do not count as dual coverage.
+Connected-device and RUNNING-sink counts are context, not endpoint proof.
+Direct exact source-to-one-sink topology can be verified for the single-output
+cases; the collector does not claim the intermediate owned combine node for
+dual cases, so those remain endpoint-coverage observations. Missing/ambiguous
+sources, inactive or wrong-destination links, identity reuse, and incomplete
+topology are reported as unverified.
+
+`pw-top -b -n 1` ERR counters are correlated to the current `pw-dump` node ID
+and `object.serial`. Only positive deltas across consecutive identical
+identities are aggregated. Missing coverage, reset counters, or changed
+identity yields `error_delta=null` and `error_coverage=false`; the diagnostic
+never converts absent telemetry into zero.

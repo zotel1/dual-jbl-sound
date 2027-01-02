@@ -456,3 +456,29 @@ hardware changes are involved.
 - iOS/Android app routing was assessed as non-portable for arbitrary two-A2DP
   output: iOS documents A2DP output and constrained multi-route modes, while
   Android's combined routing is a privileged-app capability.
+
+## Unreleased — DJ-F04-002 stability diagnostics
+
+- Defined three mutually exclusive input modes: local Debian audio, Bluetooth
+  phone ingress, and experimental AirPlay. Automatic switching and UI/API
+  selection remain out of scope; the existing dual engine is not duplicated.
+- Added `tools/bluetooth_stability_diagnostics.py`, a read-only aggregate
+  collector with hermetic tests. It compares source identity/topology,
+  connectivity, RUNNING sinks, exposed error deltas, and default changes over
+  a bounded owner-run interval without storing PCM, raw logs, or private IDs.
+- The diagnostic protocol covers local dual, phone-to-internal, phone-to-Sony,
+  and phone-to-dual cases. It explicitly treats decoder silence padding as a
+  limitation and does not infer RF cause, synchronization, or continuity from
+  zero counters.
+
+## Unreleased — DJ-F04-002 diagnostic audit hardening
+
+- Closed the diagnostic case vocabulary and required explicit destinations.
+- Topology now requires active links to the selected PipeWire destination node
+  IDs; two links to one sink do not count as dual coverage. Generic
+  connected/RUNNING counts are retained only as context, and dual combine
+  cases remain endpoint-coverage observations when the intermediate owned node
+  is not proven by the collector.
+- Replaced synthetic error zeros with read-only `pw-top` ERR sampling correlated
+  to current `pw-dump` node IDs and serials. Missing, reset, or changed
+  coverage is reported as unknown.

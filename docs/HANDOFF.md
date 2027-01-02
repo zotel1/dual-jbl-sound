@@ -1190,9 +1190,10 @@ links whose observed state is `active`. Duplicate nodes, ports, missing or
 stale joins, inactive/unknown links, and extra destinations are rejected.
 
 This parser is exercised with raw-shaped synthetic fixtures and never runs a
-host command. A private PipeWire/WirePlumber integration was not run, so
-WirePlumber autorouting and physical Bluetooth fail-closed behavior remain
-unverified. The future reader must preserve the same join and never compare a
+host command. At the time of F04-007 implementation, private integration was
+not yet run; the later F04-008 harness is documented below. WirePlumber
+autorouting and physical Bluetooth fail-closed behavior remain unverified. The
+future reader must preserve the same join and never compare a
 BlueZ transport pointer to a D-Bus path.
 
 ### F04-007 raw-shape correction
@@ -1234,9 +1235,17 @@ cleanup of only the owned route, and recovery only after a new transport path,
 route token, generation, and nonce. It does not pretend that the synthetic
 Device/transport is a real BlueZ device.
 
-A private PipeWire 1.4.2 server was started with a unique runtime/socket and
-invalid system/session buses; `pw-dump` completed without touching the host.
-The probe showed only the private core's driver nodes. Creating the required
-null/source graph did not produce negotiated source ports with the available
-command path, so no real two-link integration was claimed. No WirePlumber
-policy, BlueZ, hardware, audio recording, or host route was used.
+A subsequent run of `tools/bluetooth_private_integration.py` used PipeWire
+1.4.2 and WirePlumber 0.5.8 with private runtime/config directories, invalid
+D-Bus buses, and hardware/Bluetooth/video disabled. It negotiated real FL/FR
+ports for a synthetic `pw-play` stream and two active links to the exact owned
+null sink; the alternate null sink survived. The real PipeWire graph and live
+`pw-link` listing were passed to the parser, while only Device1/MediaTransport1
+identity was an explicit fixture (no BlueZ connection). Destroying the owned
+sink produced `LOST`, cleanup recorded only the owned route token, and a new
+generation was required for recovery. Result: active/lost/alternate-survived,
+one owned cleanup token, generation 2. No host audio, hardware, BlueZ, network,
+or system configuration was touched.
+
+This validates the private graph/lifecycle boundary, not Bluetooth transport,
+WirePlumber Bluetooth autorouting, physical audio, or synchronization.

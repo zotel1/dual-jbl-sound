@@ -989,8 +989,8 @@ Activation requires one selected A2DP transport, exact Device1 path, source
 class/profile, node/object identity, owned target/token, route validation, and
 exactly two stereo links. Absence, ambiguity, malformed data, stale identity,
 foreign target, or extra links fail closed without mutation. No real host
-reader, Bluetooth action, route move, or private PipeWire integration was run;
-F04-008 remains responsible for that adapter boundary and virtual verification.
+reader, Bluetooth action, or route move is used; F04-008 supplies the private
+graph verification documented below.
 
 For the future real reader, join `node.device.id` to the unique PipeWire
 Device and compare `api.bluez5.path` with the selected Device1 path. Do not
@@ -1004,8 +1004,8 @@ pw-dump-shaped PipeWire data. It verifies connected Device1, one local UUID
 110b transport, `node.device.id` to unique bluez Device/path join, source
 class/profile, typed node/object IDs, trusted sink name/id/serial, distinct
 FL/FR ports, and exactly two active links. Raw fixtures and coordinator tests
-pass; no host or private PipeWire integration was run, so real WirePlumber
-autorouting remains unverified.
+pass; the later F04-008 private harness validates the graph boundary, while
+real Bluetooth/WirePlumber autorouting remains unverified.
 
 ### F04-007 raw-shape correction
 
@@ -1028,7 +1028,14 @@ source-port negotiation. No real two-link integration is claimed.
 
 Added a 360-test synthetic integration surrogate covering raw snapshot parsing,
 coordinator loss, owned cleanup, and explicit recovery with a new transport
-path/route token/generation/nonce. A private PipeWire core probe with unique
-runtime/socket and invalid buses was safe but did not negotiate source ports;
-therefore no real two-link or WirePlumber autorouting validation is claimed.
-No BlueZ, hardware, host audio, or system configuration was touched.
+path/route token/generation/nonce. The new private harness also ran PipeWire
+1.4.2 and WirePlumber 0.5.8 in isolated runtime/config directories with
+hardware/Bluetooth/video disabled and invalid D-Bus buses. It observed real
+negotiated FL/FR ports and two active links from a synthetic `pw-play` stream to
+the owned null sink; the alternate sink survived owned-target destruction.
+F04-007 consumed the real graph plus live link listing, with only BlueZ
+Device1/MediaTransport1 identity supplied as a clearly labelled fixture.
+Coordinator status became LOST, one owned cleanup token was recorded, and the
+next session used generation 2. This is private graph/lifecycle evidence only;
+Bluetooth transport, physical audio, autorouting with real BlueZ, and sync
+remain unverified. No host audio or system configuration was touched.

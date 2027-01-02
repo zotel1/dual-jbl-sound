@@ -557,5 +557,8 @@ hardware changes are involved.
 
 - Added a synthetic raw-graph integration test for exact links, source loss,
   owned cleanup, and explicit fresh recovery.
-- Recorded the limited private PipeWire probe; negotiated source links and
-  WirePlumber policy remain unverified.
+- Added a bounded private PipeWire/WirePlumber harness. It observed negotiated
+  FL/FR ports and two active links to the owned null sink, detected owned-target
+  loss, preserved an alternate sink, and required a new session generation.
+  BlueZ identity remained fixture-only; no physical or Bluetooth validation is
+  implied.

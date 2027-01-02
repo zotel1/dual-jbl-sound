@@ -1019,3 +1019,32 @@ compare the local and phone paths with the same aggregate protocol; and use
 isolated virtual tests for any private quantum/buffering hypothesis before
 considering another physical trial. It must separate jitter mitigation from
 packet loss and retain the current fail-closed ownership/cleanup rules.
+
+## DJ-F04-004 BlueZ transport diagnostics
+
+A separate read-only collector is prepared at
+`tools/bluez_transport_diagnostics.py`. It calls the official
+`org.freedesktop.DBus.ObjectManager.GetManagedObjects` method at the BlueZ
+root and reads only `org.bluez.MediaTransport1` properties: `Device`, `UUID`,
+`Codec`, `State`, and optional `Delay`. It never calls `Acquire`, `TryAcquire`,
+`Release`, connects, disconnects, scans, or changes a property. The byte
+`Configuration` property is deliberately not retained or printed.
+
+BlueZ 5.84 was queried read-only while transports were present. The observed
+`MediaTransport1` shape included `Device`, `UUID`, `Codec`, `Configuration`,
+`State`, `Delay`, and `Volume`; no state was changed. The collector maps only
+the documented A2DP UUIDs to redacted `a2dp-source`/`a2dp-sink` roles. `State`
+is kept as an aggregate label. `Delay` is reported in BlueZ's documented
+one-tenth-millisecond unit, not as acoustic latency or synchronization.
+
+The collector uses the same closed case labels and 90--120 second bound as the
+PipeWire diagnostic. It reports state/role counts, transport transitions,
+identity replacement, delay coverage/range, and ObjectManager coverage without
+object paths, addresses, codec configuration bytes, or raw D-Bus output. It is
+separate from the PipeWire collector; correlation is by separately labeled
+sample windows and aggregate counts, not by shared private identifiers.
+
+The host query confirmed the interface/property shape, but no physical control
+was repeated for F04-004. PipeWire 1.4.2 has no accepted decoder-underrun
+counter in this unit; `pw-top`/graph counters remain observational and silence
+padding can hide missing packets. Source: <https://kernel.googlesource.com/pub/scm/bluetooth/bluez/%2B/master/doc/org.bluez.MediaTransport.rst>.

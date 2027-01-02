@@ -494,3 +494,15 @@ hardware changes are involved.
 - Proposed F04-004 as a read-only/private-session investigation of transport,
   graph, counters, and version-supported decoder buffering. No blind buffer or
   system/BlueZ/Wi-Fi/codec change is authorized.
+
+## Unreleased — DJ-F04-004 BlueZ transport diagnostics
+
+- Added a separate hermetic/read-only `MediaTransport1` ObjectManager
+  diagnostic for A2DP role/state transitions, identity replacement, and
+  optional BlueZ delay coverage.
+- Verified the BlueZ 5.84 property shape read-only without acquiring or changing
+  transports. Delay is retained in the documented one-tenth-millisecond unit,
+  not presented as acoustic latency; configuration bytes and private object
+  paths are excluded.
+- No physical control was repeated. Missing decoder-underrun telemetry remains
+  an explicit limitation rather than a synthetic zero.

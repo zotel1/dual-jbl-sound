@@ -915,3 +915,19 @@ telemetry available in PipeWire 1.4.2; compare local and phone paths using the
 same aggregate protocol; and validate any quantum/buffering hypothesis in an
 isolated virtual session before another physical trial. Do not change BlueZ,
 Wi-Fi, codecs, system configuration, or increase buffers without evidence.
+
+## DJ-F04-004 BlueZ transport diagnostics
+
+Added a separate read-only `MediaTransport1` collector using BlueZ's official
+D-Bus ObjectManager contract. It reads `Device`, A2DP `UUID`, `Codec`, `State`,
+and optional `Delay`; configuration bytes, object paths, addresses, and raw
+D-Bus output are not returned. It never acquires/releases transports or changes
+Bluetooth state. BlueZ 5.84 was queried read-only and exposed the expected
+transport property shape (`Device`, `UUID`, `Codec`, `Configuration`, `State`,
+`Delay`, `Volume`).
+
+The diagnostic reports aggregate role/state counts, transitions, identity
+replacement, delay coverage/range, and ObjectManager coverage for the same
+four bounded case labels. Delay is the documented one-tenth-millisecond BlueZ
+unit, not acoustic latency. No F04-004 physical control was repeated; the
+query validates interface shape only. Missing properties remain unknown.

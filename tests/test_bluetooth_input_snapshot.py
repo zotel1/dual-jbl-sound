@@ -40,7 +40,7 @@ def pipewire_objects(*, link_state: str = "active", duplicate_source: bool = Fal
         "media.class": "Stream/Output/Audio",
         "api.bluez5.profile": "a2dp-source",
         "object.serial": 70,
-        "node.device.id": 50,
+        "device.id": 50,
     }
     source_node = {"id": 7, "type": "PipeWire:Interface:Node", "info": {"props": source_props}}
     objects = [
@@ -48,7 +48,9 @@ def pipewire_objects(*, link_state: str = "active", duplicate_source: bool = Fal
         {
             "id": 50,
             "type": "PipeWire:Interface:Device",
-            "info": {"props": {"device.api": "bluez5", "api.bluez5.path": DEVICE}},
+            "info": {
+                "props": {"device.api": "bluez5", "api.bluez5.path": DEVICE, "object.serial": 500}
+            },
         },
         {
             "id": 99,
@@ -73,11 +75,11 @@ def pipewire_objects(*, link_state: str = "active", duplicate_source: bool = Fal
                 "id": port_id,
                 "type": "PipeWire:Interface:Port",
                 "info": {
+                    "direction": direction,
                     "props": {
                         "node.id": node_id,
-                        "port.direction": direction,
                         "audio.channel": channel,
-                    }
+                    },
                 },
             }
         )
@@ -87,22 +89,22 @@ def pipewire_objects(*, link_state: str = "active", duplicate_source: bool = Fal
                 "id": 30,
                 "type": "PipeWire:Interface:Link",
                 "info": {
-                    "props": {
-                        "link.output.port": 10,
-                        "link.input.port": 20,
-                        "link.state": link_state,
-                    }
+                    "state": link_state,
+                    "output-port-id": 10,
+                    "input-port-id": 20,
+                    "output-node-id": 7,
+                    "input-node-id": 99,
                 },
             },
             {
                 "id": 31,
                 "type": "PipeWire:Interface:Link",
                 "info": {
-                    "props": {
-                        "link.output.port": 11,
-                        "link.input.port": 21,
-                        "link.state": link_state,
-                    }
+                    "state": link_state,
+                    "output-port-id": 11,
+                    "input-port-id": 21,
+                    "output-node-id": 7,
+                    "input-node-id": 99,
                 },
             },
         ]
@@ -135,6 +137,18 @@ def test_bluez_parser_rejects_wrong_uuid_disconnection_and_duplicates() -> None:
         parse_bluez_objects(duplicate, DEVICE)
 
 
+def test_bluez_parser_accepts_normalized_dbus_boolean() -> None:
+    """Accept the system dbus-python Boolean shape after normalization."""
+
+    class Boolean(int):
+        """Stand in for dbus.Boolean without importing system bindings."""
+
+    objects = bluez_objects()
+    objects[DEVICE]["org.bluez.Device1"]["Connected"] = Boolean(1)
+
+    assert parse_bluez_objects(objects, DEVICE).state == "active"
+
+
 def test_pipewire_parser_rejects_ambiguous_source_and_inactive_links() -> None:
     """Reject duplicate nodes and links whose active state is unknown or inactive."""
     with pytest.raises(BluetoothSnapshotError):
@@ -151,6 +165,15 @@ def test_pipewire_parser_rejects_device_join_and_ports() -> None:
     """Reject a source whose graph Device path or ports do not match."""
     objects = pipewire_objects()
     objects[1]["info"]["props"]["api.bluez5.path"] = "/device/other"
+    with pytest.raises(BluetoothSnapshotError):
+        parse_pipewire_objects(objects, DEVICE, "phone-source", ROUTE)
+
+
+def test_pipewire_parser_rejects_wrong_link_node_endpoints() -> None:
+    """Do not accept correct port numbers attached to the wrong nodes."""
+    objects = pipewire_objects()
+    objects[-1]["info"]["output-node-id"] = 123
+
     with pytest.raises(BluetoothSnapshotError):
         parse_pipewire_objects(objects, DEVICE, "phone-source", ROUTE)
     objects = pipewire_objects()

@@ -1194,3 +1194,20 @@ host command. A private PipeWire/WirePlumber integration was not run, so
 WirePlumber autorouting and physical Bluetooth fail-closed behavior remain
 unverified. The future reader must preserve the same join and never compare a
 BlueZ transport pointer to a D-Bus path.
+
+### F04-007 raw-shape correction
+
+The parser now follows the observed PipeWire 1.4.2 JSON shape: the node
+property is literal `device.id` (the earlier `node.device.id` wording was only
+logical join notation); Device uniqueness requires its object ID and typed
+`object.serial`. Ports read `info.direction` with the version-backed
+`props.port.direction` fallback, while links read `info.state` and
+`output-port-id`/`input-port-id` plus output/input node IDs. Link state must be
+exactly `active` and endpoints must match the source and trusted sink nodes.
+BlueZ `Connected` accepts builtin or normalized dbus-python Boolean values.
+No time sequencing is claimed by this parser; freshness remains the reader's
+responsibility.
+
+The private PipeWire/WirePlumber integration requested for this unit was not
+run. The raw-shape evidence is covered by synthetic fixtures labelled as a
+surrogate, not by host playback or physical Bluetooth.

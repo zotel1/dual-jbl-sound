@@ -329,3 +329,9 @@ join, exact source/sink identities, typed distinct FL/FR ports, and two active
 links. Unknown link state or any ambiguity is invalid. This remains a pure
 parser; real WirePlumber autorouting must be proven in a private integration
 before physical claims.
+
+**Schema correction:** use the literal raw keys observed in PipeWire 1.4.2:
+node `device.id`, Port `info.direction` (fallback to the version-backed
+property), and Link `info.state` with explicit input/output node and port IDs.
+Do not describe the logical Device join as a literal `node.device.id` key.
+Timestamp freshness is a reader concern, not a parser claim.

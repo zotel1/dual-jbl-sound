@@ -1006,3 +1006,12 @@ class/profile, typed node/object IDs, trusted sink name/id/serial, distinct
 FL/FR ports, and exactly two active links. Raw fixtures and coordinator tests
 pass; no host or private PipeWire integration was run, so real WirePlumber
 autorouting remains unverified.
+
+### F04-007 raw-shape correction
+
+The raw parser follows observed JSON keys: node `device.id`, Device
+`object.serial`, Port `info.direction` (with the version-backed property
+fallback), and Link `info.state` plus explicit input/output port and node IDs.
+It accepts normalized dbus-python Boolean values for Device1 Connected. The
+parser does not claim timestamp freshness. Private PipeWire/WirePlumber
+integration was not run; tests are synthetic schema surrogates only.

@@ -545,3 +545,6 @@ hardware changes are involved.
 - Added pure raw snapshot parsing for the exact BlueZ Device/transport and
   PipeWire Device/node/port/link join; malformed or ambiguous graph data fails
   closed without host mutation.
+
+- Corrected raw graph parsing to the observed `device.id`, `info.direction`,
+  and Link `info.state`/endpoint fields, with normalized dbus Boolean coverage.

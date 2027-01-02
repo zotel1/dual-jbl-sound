@@ -72,6 +72,13 @@ def _typed_id(value: Any, message: str) -> int:
     return value
 
 
+def _connected(value: Any) -> bool:
+    """Accept builtin and normalized dbus-python Boolean true values only."""
+    if type(value) is bool:
+        return value
+    return type(value).__name__ == "Boolean" and bool(value)
+
+
 def parse_bluez_objects(
     objects: Mapping[str, Mapping[str, Mapping[str, Any]]], device_path: str
 ) -> BlueZTransportRecord:
@@ -80,7 +87,7 @@ def parse_bluez_objects(
     if not isinstance(device, Mapping):
         raise BluetoothSnapshotError("Selected Bluetooth device is absent.")
     device_props = device.get(DEVICE_INTERFACE)
-    if not isinstance(device_props, Mapping) or device_props.get("Connected") is not True:
+    if not isinstance(device_props, Mapping) or not _connected(device_props.get("Connected")):
         raise BluetoothSnapshotError("Selected Bluetooth device is not connected.")
     matches: list[BlueZTransportRecord] = []
     for path, interfaces in objects.items():
@@ -125,15 +132,14 @@ def parse_pipewire_objects(
     source_serial = _typed_id(
         source_props.get("object.serial"), "Bluetooth source serial is invalid."
     )
-    device_id = _typed_id(
-        source_props.get("node.device.id"), "Bluetooth source device ID is invalid."
-    )
+    device_id = _typed_id(source_props.get("device.id"), "Bluetooth source device ID is invalid.")
     matching_devices = [
         item
         for item in devices
         if item.get("id") == device_id
         and _props(item).get("device.api") == "bluez5"
         and _props(item).get("api.bluez5.path") == device_path
+        and _typed_id(_props(item).get("object.serial"), "Bluetooth Device serial is invalid.") >= 0
     ]
     if len(matching_devices) != 1:
         raise BluetoothSnapshotError("Bluetooth source Device join is absent or ambiguous.")
@@ -152,7 +158,7 @@ def parse_pipewire_objects(
     stream_ports = _ports_for_node(objects, source_id, "out")
     sink_ports = _ports_for_node(objects, sink_id, "in")
     expected = {(stream_ports[0], sink_ports[0]), (stream_ports[1], sink_ports[1])}
-    links = _active_links(objects, set(stream_ports + sink_ports))
+    links = _active_links(objects, set(stream_ports + sink_ports), source_id, sink_id)
     if len(links) != 2 or set(links) != expected:
         raise BluetoothSnapshotError("Bluetooth source links are absent or unsafe.")
     return PipeWireSourceRecord(
@@ -180,8 +186,12 @@ def _ports_for_node(
     for item in objects:
         if not str(item.get("type", "")).endswith(":Port"):
             continue
+        info = item.get("info")
+        if not isinstance(info, Mapping):
+            raise BluetoothSnapshotError("Bluetooth port info is malformed.")
         props = _props(item)
-        if props.get("node.id") != node_id or props.get("port.direction") != direction:
+        actual_direction = info.get("direction", props.get("port.direction"))
+        if props.get("node.id") != node_id or actual_direction != direction:
             continue
         channel = props.get("audio.channel")
         if channel not in {"FL", "FR"} or channel in found:
@@ -193,22 +203,33 @@ def _ports_for_node(
 
 
 def _active_links(
-    objects: Sequence[Mapping[str, Any]], ports: set[int]
+    objects: Sequence[Mapping[str, Any]],
+    ports: set[int],
+    source_node_id: int,
+    sink_node_id: int,
 ) -> tuple[tuple[int, int], ...]:
     """Return exactly active links touching the source or owned sink ports."""
     links: list[tuple[int, int]] = []
     for item in objects:
         if not str(item.get("type", "")).endswith(":Link"):
             continue
-        props = _props(item)
-        output = _typed_id(props.get("link.output.port"), "Bluetooth link output is invalid.")
-        input_port = _typed_id(props.get("link.input.port"), "Bluetooth link input is invalid.")
-        state = props.get("link.state", props.get("state"))
+        info = item.get("info")
+        if not isinstance(info, Mapping):
+            raise BluetoothSnapshotError("Bluetooth link info is malformed.")
+        output = _typed_id(info.get("output-port-id"), "Bluetooth link output is invalid.")
+        input_port = _typed_id(info.get("input-port-id"), "Bluetooth link input is invalid.")
+        output_node = _typed_id(
+            info.get("output-node-id"), "Bluetooth link output node is invalid."
+        )
+        input_node = _typed_id(info.get("input-node-id"), "Bluetooth link input node is invalid.")
+        state = info.get("state")
         if {output, input_port} & ports:
             if state != "active":
                 raise BluetoothSnapshotError("Bluetooth graph link state is not active.")
-            links.append((output, input_port))
-    return tuple(sorted(links))
+            if output_node != source_node_id or input_node != sink_node_id:
+                raise BluetoothSnapshotError("Bluetooth graph link endpoints are unsafe.")
+            links.append((output, input_port, output_node, input_node))
+    return tuple((output, input_port) for output, input_port, _, _ in sorted(links))
 
 
 class RawBluetoothInputAdapter:

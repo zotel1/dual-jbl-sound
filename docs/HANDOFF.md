@@ -1065,3 +1065,50 @@ ObjectManager call is bounded. State transitions, codec changes, delay
 changes, and identity replacement are separate aggregates. Delay coverage and
 ranges are per selected role and incomplete if any expected role is absent or
 lacks `Delay` in any sample.
+
+## DJ-F04-005 Bluetooth transport findings
+
+This document records Dot's already-authorized physical observations from
+2/1/2027 ART; no new Bluetooth or audio trial was run for this handoff. The
+host remained on BlueZ 5.84. Results are aggregate observations only and do
+not establish RF cause, packet loss, acoustic synchronization, or hardware
+failure.
+
+- **Local-dual / phone idle control:** over 90.4937 s and 115 valid samples,
+  the selected phone transport remained idle while the selected Sony stayed
+  active; the G435 was idle for 2 samples and active for 113. The local source
+  was linked to the owned combine route, both A2DP sinks were running, ERR
+  delta was 0, and state/codec/delay/identity changes were respectively 1/0/0/0.
+  Cleanup, original-source restoration, and default preservation succeeded.
+  BlueZ delay values are transport metadata: Sony 800 tenths of a millisecond
+  (80 ms), G435 0; the zero is not zero physical latency. The phone delay was
+  unavailable.
+- **Phone active:** the first attempt was stopped before measurement because
+  the source acceptance criterion was not met. A second 11.9247 s run had 15
+  valid samples, an exact phone-to-owned-combine stream with two active links,
+  both sinks running, and ERR delta 0. Phone and Sony were active throughout;
+  the G435 changed from idle to active. There was one state change and one
+  delay change, with no codec or identity change during valid samples. Phone
+  delay ranged from 4226 to 4252 tenths of a millisecond (422.6--425.2 ms),
+  Sony remained 800, and G435 reported 0. The run ended when the phone
+  identity changed and its transport disappeared; the phone remained connected
+  as a Device1 object, but no phone MediaTransport1 remained. The route was
+  cleaned and the default was preserved. `restored_original` was false because
+  the source had already disappeared, not because another source was adopted.
+
+The owner first heard only Sony and later confirmed both outputs. The active
+case therefore shows a reproducible transport/source-loss boundary during
+coexistence, but not its cause. No automatic reconnection or source adoption
+should be added.
+
+### F04-006 proposal
+
+Design an explicit Bluetooth input state machine with a non-reusable transport
+identity, `waiting`/`active`/`lost` states, bounded manual recovery, and exact
+cleanup of only the owned route. On transport loss, stop or hold the owned
+input path and require a fresh explicit selection before recovery; never move
+or reconnect an unrelated source. Keep local, Bluetooth, and AirPlay inputs as
+separate mutually exclusive entry paths. Potential software work is limited
+to controlled recovery and route-local settings proven on this Debian/BlueZ
+version; it must not claim to recover lost packets or introduce global codec,
+Wi-Fi, BlueZ, or quantum changes without versioned evidence.

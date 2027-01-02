@@ -338,5 +338,21 @@ Timestamp freshness is a reader concern, not a parser claim.
 
 **Port direction evidence:** the private PipeWire probe used `info.direction`
 values `input`/`output`, so the parser normalizes them and cross-checks the
-fallback property. The probe did not negotiate source ports or prove two-link
-routing; that remains an F04-008 integration gate.
+fallback property. The initial schema probe did not negotiate source ports or
+prove two-link routing; the later F04-008 private harness supplied that graph
+boundary without involving BlueZ or hardware.
+
+## DJ-F04-008 — Keep private integration claims bounded
+
+**Evidence:** The synthetic integration path runs the real parser, adapter,
+coordinator, and session against raw-shaped fixtures and proves loss/cleanup/
+new-generation behavior. Separately, Dot observed PipeWire 1.4.2/WirePlumber
+0.5.8 with disabled hardware/Bluetooth/video, negotiated FL/FR ports and two
+active links to an owned null sink, then destroyed the owned sink while the
+alternate survived across 22 observations. That run did not execute the
+repository parser/coordinator.
+
+**Boundary:** This is a private PipeWire graph/lifecycle result, not a BlueZ
+transport or physical Bluetooth result. Device1/MediaTransport1 data is a
+fixture, and no real Bluetooth autorouting, physical audio, or synchronization
+was tested. No host mutation is allowed.

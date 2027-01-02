@@ -533,3 +533,22 @@ hardware changes are involved.
 
 - Tightened F04-006 with exact Device1-path binding, mandatory confirmed route
   ownership, generation-aware stop, nonce freshness, and redacted repr fields.
+
+## Unreleased — DJ-F04-007 Bluetooth input adapter
+
+- Added a read-only, injected BlueZ/PipeWire adapter and coordinator with
+  exact Device1, transport, source-node, target, ownership, and stereo-link
+  validation.
+- Missing or ambiguous observations fail closed and route cleanup remains
+  delegated to the current F04-006 owned session; no host integration was run.
+
+- Added pure raw snapshot parsing for the exact BlueZ Device/transport and
+  PipeWire Device/node/port/link join; malformed or ambiguous graph data fails
+  closed without host mutation.
+
+- Corrected raw graph parsing to the observed `device.id`, `info.direction`,
+  and Link `info.state`/endpoint fields, with normalized dbus Boolean coverage.
+
+- Normalized observed PipeWire Port `info.direction` values and rejected
+  conflicts with the fallback property; recorded the limited private schema
+  probe without claiming link integration.

@@ -1149,3 +1149,77 @@ new generation requires a different nonce, and `stop(selection)` requires the
 current selection object, preventing stale cleanup callbacks from affecting a
 new session. Sensitive selection and identity fields use non-revealing
 `repr` behavior and are never serialized.
+
+## DJ-F04-007 Bluetooth input adapter
+
+Added a read-only adapter in `src/dual_jbl_sound/bluetooth_input_adapter.py`.
+It accepts injected BlueZ `MediaTransport1` records and PipeWire source graph
+records and emits the F04-006 domain observation only when all joins are exact:
+selected Device1 path, one A2DP transport, `Stream/Output/Audio` with
+`a2dp-source`, node/object identity, exact owned target and route token, route
+validator approval, and exactly two stereo stream-to-sink links. Missing,
+ambiguous, stale, malformed, foreign, or extra-link data returns no
+observation or a safe typed adapter error; no source is adopted.
+
+The future real reader should join PipeWire's `node.device.id` to its unique
+Device object and require `api.bluez5.path` to equal the selected Device1 path.
+It must not compare the BlueZ transport pointer with a D-Bus path. This is
+based on the PipeWire/WirePlumber 1.4.2/0.5.8 source behavior:
+<https://github.com/PipeWire/pipewire/blob/1.4.2/spa/plugins/bluez5/bluez5-device.c#L602-L624>,
+<https://github.com/PipeWire/wireplumber/blob/0.5.8/src/scripts/monitors/bluez.lua#L216-L274>,
+<https://github.com/PipeWire/pipewire/blob/1.4.2/spa/plugins/bluez5/bluez5-dbus.c#L1586-L1630>.
+A2DP UUID remains context because PipeWire swaps local/remote profile meaning;
+`Device1.ConnectProfile` is deliberately not called.
+
+The coordinator converts read-only absence/errors into F04-006 loss handling
+and delegates cleanup only through the current owned session token. Tests use
+synthetic providers and exact graph fixtures. No host PipeWire, BlueZ, route,
+network, or hardware integration was run; no fail-closed claim is made for
+WirePlumber autorouting until F04-008 supplies a private integration test.
+
+### F04-007 raw snapshot parser
+
+Added `src/dual_jbl_sound/bluetooth_input_snapshot.py`, a pure parser and
+raw-reader adapter. It requires a connected selected Device1, exactly one
+MediaTransport1 whose local UUID is 110b, and a fresh pw-dump-shaped graph.
+The graph join is `node.device.id` -> one Device with `device.api=bluez5` and
+`api.bluez5.path` equal to the selected Device1 path. It then requires one
+`Stream/Output/Audio` node with `a2dp-source`, typed node/object identities,
+the trusted owned sink name/id/serial, distinct FL/FR ports, and exactly two
+links whose observed state is `active`. Duplicate nodes, ports, missing or
+stale joins, inactive/unknown links, and extra destinations are rejected.
+
+This parser is exercised with raw-shaped synthetic fixtures and never runs a
+host command. A private PipeWire/WirePlumber integration was not run, so
+WirePlumber autorouting and physical Bluetooth fail-closed behavior remain
+unverified. The future reader must preserve the same join and never compare a
+BlueZ transport pointer to a D-Bus path.
+
+### F04-007 raw-shape correction
+
+The parser now follows the observed PipeWire 1.4.2 JSON shape: the node
+property is literal `device.id` (the earlier `node.device.id` wording was only
+logical join notation); Device uniqueness requires its object ID and typed
+`object.serial`. Ports read `info.direction` with the version-backed
+`props.port.direction` fallback, while links read `info.state` and
+`output-port-id`/`input-port-id` plus output/input node IDs. Link state must be
+exactly `active` and endpoints must match the source and trusted sink nodes.
+BlueZ `Connected` accepts builtin or normalized dbus-python Boolean values.
+No time sequencing is claimed by this parser; freshness remains the reader's
+responsibility.
+
+The private PipeWire/WirePlumber integration requested for this unit was not
+run. The raw-shape evidence is covered by synthetic fixtures labelled as a
+surrogate, not by host playback or physical Bluetooth.
+
+### F04-007 Port direction correction and private probe limit
+
+PipeWire 1.4.2 private schema probing observed `Port.info.direction` as
+`input`/`output`; the parser now normalizes those to the internal `in`/`out`
+forms and rejects disagreement with the version-backed `props.port.direction`
+fallback. The probe used only a private server, unique sockets, invalid buses,
+dummy/null sinks, and synthetic `pw-play`; it did not involve BlueZ,
+WirePlumber policy, Bluetooth, or the host session. It confirmed schema
+behavior only. Source ports were not negotiated, so no owned two-link
+validation was claimed. F04-008 must validate negotiated ports with an
+explicit private policy before any real integration.

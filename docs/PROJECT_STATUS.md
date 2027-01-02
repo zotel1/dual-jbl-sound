@@ -1023,3 +1023,12 @@ The parser normalizes observed private PipeWire `Port.info.direction`
 property for consistency. A private schema probe used only dummy/null sinks
 and synthetic playback; it did not exercise BlueZ, WirePlumber policy, or
 source-port negotiation. No real two-link integration is claimed.
+
+## DJ-F04-008 private integration boundary
+
+Added a 360-test synthetic integration surrogate covering raw snapshot parsing,
+coordinator loss, owned cleanup, and explicit recovery with a new transport
+path/route token/generation/nonce. A private PipeWire core probe with unique
+runtime/socket and invalid buses was safe but did not negotiate source ports;
+therefore no real two-link or WirePlumber autorouting validation is claimed.
+No BlueZ, hardware, host audio, or system configuration was touched.

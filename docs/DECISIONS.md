@@ -340,3 +340,15 @@ Timestamp freshness is a reader concern, not a parser claim.
 values `input`/`output`, so the parser normalizes them and cross-checks the
 fallback property. The probe did not negotiate source ports or prove two-link
 routing; that remains an F04-008 integration gate.
+
+## DJ-F04-008 — Keep private integration claims bounded
+
+**Evidence:** The synthetic integration path runs the real parser, adapter,
+coordinator, and session against raw-shaped fixtures and proves loss/cleanup/
+new-generation behavior. A private PipeWire core probe was isolated, but its
+available graph creation path did not negotiate source ports.
+
+**Boundary:** Do not call this a BlueZ or WirePlumber integration result. A
+future private policy test must first produce real source ports and two active
+links, then verify target loss and absence of fallback before any physical
+trial. No host mutation is allowed.

@@ -552,3 +552,10 @@ hardware changes are involved.
 - Normalized observed PipeWire Port `info.direction` values and rejected
   conflicts with the fallback property; recorded the limited private schema
   probe without claiming link integration.
+
+## Unreleased — DJ-F04-008 private integration boundary
+
+- Added a synthetic raw-graph integration test for exact links, source loss,
+  owned cleanup, and explicit fresh recovery.
+- Recorded the limited private PipeWire probe; negotiated source links and
+  WirePlumber policy remain unverified.

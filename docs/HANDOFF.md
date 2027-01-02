@@ -1223,3 +1223,20 @@ WirePlumber policy, Bluetooth, or the host session. It confirmed schema
 behavior only. Source ports were not negotiated, so no owned two-link
 validation was claimed. F04-008 must validate negotiated ports with an
 explicit private policy before any real integration.
+
+## DJ-F04-008 private integration boundary
+
+Added `tests/test_bluetooth_private_integration.py` as a reproducible,
+read-only synthetic surrogate. It feeds raw-shaped Device1/MediaTransport1
+and pw-dump snapshots through the real F04-007 parser, coordinator, and
+F04-006 session. The test proves exact active FL/FR ownership, source loss,
+cleanup of only the owned route, and recovery only after a new transport path,
+route token, generation, and nonce. It does not pretend that the synthetic
+Device/transport is a real BlueZ device.
+
+A private PipeWire 1.4.2 server was started with a unique runtime/socket and
+invalid system/session buses; `pw-dump` completed without touching the host.
+The probe showed only the private core's driver nodes. Creating the required
+null/source graph did not produce negotiated source ports with the available
+command path, so no real two-link integration was claimed. No WirePlumber
+policy, BlueZ, hardware, audio recording, or host route was used.

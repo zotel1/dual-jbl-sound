@@ -335,3 +335,8 @@ node `device.id`, Port `info.direction` (fallback to the version-backed
 property), and Link `info.state` with explicit input/output node and port IDs.
 Do not describe the logical Device join as a literal `node.device.id` key.
 Timestamp freshness is a reader concern, not a parser claim.
+
+**Port direction evidence:** the private PipeWire probe used `info.direction`
+values `input`/`output`, so the parser normalizes them and cross-checks the
+fallback property. The probe did not negotiate source ports or prove two-link
+routing; that remains an F04-008 integration gate.

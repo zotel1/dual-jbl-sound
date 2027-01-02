@@ -72,6 +72,19 @@ def _typed_id(value: Any, message: str) -> int:
     return value
 
 
+def _port_direction(info: Mapping[str, Any], props: Mapping[str, Any]) -> str:
+    """Normalize real PipeWire input/output and legacy in/out directions."""
+    info_value = info.get("direction")
+    props_value = props.get("port.direction")
+    normalized = {"input": "in", "output": "out"}.get(info_value, info_value)
+    fallback = {"input": "in", "output": "out"}.get(props_value, props_value)
+    if normalized is not None and fallback is not None and normalized != fallback:
+        raise BluetoothSnapshotError("Bluetooth port directions disagree.")
+    if normalized not in {"in", "out"} and fallback not in {"in", "out"}:
+        raise BluetoothSnapshotError("Bluetooth port direction is unknown.")
+    return normalized if normalized in {"in", "out"} else fallback
+
+
 def _connected(value: Any) -> bool:
     """Accept builtin and normalized dbus-python Boolean true values only."""
     if type(value) is bool:
@@ -190,7 +203,7 @@ def _ports_for_node(
         if not isinstance(info, Mapping):
             raise BluetoothSnapshotError("Bluetooth port info is malformed.")
         props = _props(item)
-        actual_direction = info.get("direction", props.get("port.direction"))
+        actual_direction = _port_direction(info, props)
         if props.get("node.id") != node_id or actual_direction != direction:
             continue
         channel = props.get("audio.channel")

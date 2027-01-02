@@ -1015,3 +1015,11 @@ fallback), and Link `info.state` plus explicit input/output port and node IDs.
 It accepts normalized dbus-python Boolean values for Device1 Connected. The
 parser does not claim timestamp freshness. Private PipeWire/WirePlumber
 integration was not run; tests are synthetic schema surrogates only.
+
+### F04-007 Port direction correction
+
+The parser normalizes observed private PipeWire `Port.info.direction`
+`input`/`output` values to internal `in`/`out`, while checking the fallback
+property for consistency. A private schema probe used only dummy/null sinks
+and synthetic playback; it did not exercise BlueZ, WirePlumber policy, or
+source-port negotiation. No real two-link integration is claimed.

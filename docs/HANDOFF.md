@@ -1211,3 +1211,15 @@ responsibility.
 The private PipeWire/WirePlumber integration requested for this unit was not
 run. The raw-shape evidence is covered by synthetic fixtures labelled as a
 surrogate, not by host playback or physical Bluetooth.
+
+### F04-007 Port direction correction and private probe limit
+
+PipeWire 1.4.2 private schema probing observed `Port.info.direction` as
+`input`/`output`; the parser now normalizes those to the internal `in`/`out`
+forms and rejects disagreement with the version-backed `props.port.direction`
+fallback. The probe used only a private server, unique sockets, invalid buses,
+dummy/null sinks, and synthetic `pw-play`; it did not involve BlueZ,
+WirePlumber policy, Bluetooth, or the host session. It confirmed schema
+behavior only. Source ports were not negotiated, so no owned two-link
+validation was claimed. F04-008 must validate negotiated ports with an
+explicit private policy before any real integration.

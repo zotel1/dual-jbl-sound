@@ -548,3 +548,7 @@ hardware changes are involved.
 
 - Corrected raw graph parsing to the observed `device.id`, `info.direction`,
   and Link `info.state`/endpoint fields, with normalized dbus Boolean coverage.
+
+- Normalized observed PipeWire Port `info.direction` values and rejected
+  conflicts with the fallback property; recorded the limited private schema
+  probe without claiming link integration.

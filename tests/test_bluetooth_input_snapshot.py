@@ -65,10 +65,10 @@ def pipewire_objects(*, link_state: str = "active", duplicate_source: bool = Fal
         },
     ]
     for port_id, node_id, direction, channel in (
-        (10, 7, "out", "FL"),
-        (11, 7, "out", "FR"),
-        (20, 99, "in", "FL"),
-        (21, 99, "in", "FR"),
+        (10, 7, "output", "FL"),
+        (11, 7, "output", "FR"),
+        (20, 99, "input", "FL"),
+        (21, 99, "input", "FR"),
     ):
         objects.append(
             {
@@ -173,6 +173,15 @@ def test_pipewire_parser_rejects_wrong_link_node_endpoints() -> None:
     """Do not accept correct port numbers attached to the wrong nodes."""
     objects = pipewire_objects()
     objects[-1]["info"]["output-node-id"] = 123
+
+    with pytest.raises(BluetoothSnapshotError):
+        parse_pipewire_objects(objects, DEVICE, "phone-source", ROUTE)
+
+
+def test_pipewire_parser_rejects_conflicting_port_direction_fields() -> None:
+    """Reject a snapshot whose versioned direction representations disagree."""
+    objects = pipewire_objects()
+    objects[3]["info"]["props"]["port.direction"] = "in"
 
     with pytest.raises(BluetoothSnapshotError):
         parse_pipewire_objects(objects, DEVICE, "phone-source", ROUTE)
